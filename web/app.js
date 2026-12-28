@@ -1,0 +1,286 @@
+"use strict";
+const $ = (s, r = document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const fold = s => String(s ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+const STATUS = {isbn: "ISBN confirmed", title: "Matched by title", check: "To check", none: "Not identified", manual: "Set by you", new: "Not looked up yet"};
+const LANGS = {en: "English", fr: "French", es: "Spanish", de: "German", it: "Italian", pt: "Portuguese", ja: "Japanese"};
+function editionName(e) {   // "3e éd. mise à jour" and "3rd ed." are both the 3rd edition
+  const n = /\b(\d{1,2})(?!\d)/.exec(e)?.[1], k = +n % 10, teen = +n > 10 && +n < 14;
+  return n ? `${+n}${!teen && ["", "st", "nd", "rd"][k] || "th"} edition` : e;
+}
+const FACETS = [
+  ["cats", "Subject", b => b.cats], ["tags", "Tags", b => b.tags], ["authors", "Author", b => b.authors],
+  ["publisher", "Publisher", b => b.publisher ? [b.publisher] : []], ["language", "Language", b => [LANGS[b.language] || b.language || "Unknown"]],
+  ["ext", "Format", b => b.ext], ["edition", "Edition", b => b.edition ? [editionName(b.edition)] : []], ["status", "Identification", b => [STATUS[b.status]]],
+  ["extra", "Other", b => [b.copies > b.ext.length && "Has duplicate files", !b.cover && "No cover", !b.isbn && "No ISBN"].filter(Boolean)]];
+let books = [], byId = new Map(), rev = 0, shown = [], limit = 0, mind = null, only = null;
+const state = {view: "grid", sort: "title", q: "", from: "", to: "", any: false, f: Object.fromEntries(FACETS.map(([k]) => [k, new Set()])), find: {}, open: new Set(["cats", "tags"]), by: "cats", centre: ""};
+
+async function api(path, body) {
+  const r = await fetch("/api/" + path, body === undefined ? {} : {method: "POST", headers: {"X-Book-Library": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const d = await r.json();
+  if (!r.ok) throw Error(d.error || "Something went wrong");
+  return d;
+}
+let toastTimer;
+function toast(text) { const t = $("#toast"); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 5000); }
+const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
+
+/* ---------- filtering ---------- */
+function parseQuery(q) {
+  // "#game design" or tag:"game design" asks for a tag; everything else is free text.
+  const tags = [], words = [];
+  const rest = q.replace(/(?:#|tag:)(?:"([^"]+)"|([^\s#]+))/gi, (_, a, b) => { tags.push(fold(a || b).trim()); return " "; });
+  rest.replace(/"([^"]+)"|(\S+)/g, (_, a, b) => { words.push(fold(a || b)); });
+  return {tags, words};
+}
+function matcher(skip) {
+  const {tags, words} = parseQuery(state.q), from = +state.from || 0, to = +state.to || 9999;
+  return b => {
+    if (only && !only.ids.has(b.id)) return false;
+    if (words.some(w => !b._t.includes(w))) return false;
+    if (tags.some(t => !b._tags.some(x => x.includes(t)))) return false;
+    if ((from || to < 9999) && !(b.year >= from && b.year <= to)) return false;
+    for (const [k, , get] of FACETS) {
+      const want = state.f[k];
+      if (k === skip || !want.size) continue;
+      const have = get(b);
+      // Several tags narrow down (all of them) unless "any" is ticked; other filters widen.
+      if (k === "tags" && !state.any ? [...want].some(v => !have.includes(v)) : !have.some(v => want.has(v))) return false;
+    }
+    return true;
+  };
+}
+const SORTS = {
+  title: (a, b) => a._s.localeCompare(b._s, undefined, {numeric: true}), author: (a, b) => (a.authors[0] ? 0 : 1) - (b.authors[0] ? 0 : 1) || a._a.localeCompare(b._a),
+  newest: (a, b) => (b.year || 0) - (a.year || 0), oldest: (a, b) => (a.year || 9999) - (b.year || 9999), added: (a, b) => b.added - a.added, size: (a, b) => b.size - a.size};
+
+function render() {
+  shown = books.filter(matcher()).sort((a, b) => SORTS[state.sort](a, b) || SORTS.title(a, b));
+  $("#count").textContent = `${shown.length.toLocaleString("en")} ${shown.length === 1 ? "book" : "books"}`;
+  document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === state.view));
+  $(".sort").hidden = state.view === "map" || state.view === "dupes";
+  $("#filters").hidden = state.view === "dupes";
+  if (state.view === "dupes") { $("#chips").innerHTML = ""; $("#count").textContent = "Duplicates"; $("#view").className = ""; mind = null; return showDuplicates(); }
+  renderFilters(); renderChips(); renderView();
+}
+function renderFilters() {
+  const box = $("#filters"), top = box.scrollTop, focus = document.activeElement?.dataset?.find, scrolls = {};
+  box.querySelectorAll(".facet").forEach(u => scrolls[u.dataset.k] = u.scrollTop);
+  let h = "";
+  for (const [k, name, get] of FACETS) {
+    const n = new Map(), set = state.f[k];
+    for (const b of books.filter(matcher(k === "tags" && !state.any ? null : k))) for (const v of get(b)) n.set(v, (n.get(v) || 0) + 1);
+    set.forEach(v => n.has(v) || n.set(v, 0));
+    const find = fold(state.find[k] || "");
+    let list = [...n].filter(([v]) => set.has(v) || !find || fold(v).includes(find));
+    if (!list.length && !find) continue;
+    list.sort((a, b) => set.has(b[0]) - set.has(a[0]) || b[1] - a[1] || a[0].localeCompare(b[0]));
+    h += `<details data-k="${k}" ${state.open.has(k) ? "open" : ""}><summary>${name}${set.size ? ` <b>(${set.size})</b>` : ""}</summary>`;
+    if (n.size > 12 || find) h += `<input type="search" data-find="${k}" value="${esc(state.find[k] || "")}" placeholder="Find ${name.toLowerCase()}" aria-label="Find ${name.toLowerCase()}">`;
+    if (k === "tags") h += `<label class="any"><input type="checkbox" id="any" ${state.any ? "checked" : ""}> Match any selected tag</label>`;
+    h += `<ul class="facet" data-k="${k}">` + list.slice(0, 80).map(([v, c]) => `<li><label><input type="checkbox" data-f="${k}" value="${esc(v)}" ${set.has(v) ? "checked" : ""}><span>${esc(k === "ext" ? v.toUpperCase() : v)}</span><small>${c}</small></label></li>`).join("") + "</ul></details>";
+    if (k === "tags") h += `<details data-k="years" ${state.open.has("years") || state.from || state.to ? "open" : ""}><summary>Published</summary><div class="years"><input type="number" id="from" placeholder="From" value="${esc(state.from)}" aria-label="From year"> to <input type="number" id="to" placeholder="To" value="${esc(state.to)}" aria-label="To year"></div></details>`;
+  }
+  box.innerHTML = h; box.scrollTop = top;
+  box.querySelectorAll(".facet").forEach(u => u.scrollTop = scrolls[u.dataset.k] || 0);
+  if (focus) { const i = $(`[data-find="${focus}"]`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+}
+function renderChips() {
+  const c = [];
+  if (only) c.push(`<button class="chip" data-chip="only">${esc(only.label)} ✕</button>`);
+  for (const [k] of FACETS) for (const v of state.f[k]) c.push(`<button class="chip" data-chip="${k}" data-v="${esc(v)}">${esc(k === "tags" ? "#" + v : v)} ✕</button>`);
+  if (state.from || state.to) c.push(`<button class="chip" data-chip="years">${esc(state.from || "…")}–${esc(state.to || "…")} ✕</button>`);
+  if (c.length > 1) c.push('<button class="link" data-chip="all">Clear all</button>');
+  $("#chips").innerHTML = c.join("");
+}
+function coverHTML(b) { return b.cover ? `<div class="cover"><img loading="lazy" alt="" src="/cover/${b.id}?v=${b.cover}"></div>` : `<div class="cover none">${esc(b.title.slice(0, 90))}</div>`; }
+function renderView() {
+  const v = $("#view");
+  v.className = state.view === "map" ? "map" : "";
+  if (state.view === "map") return renderMap();
+  mind = null;
+  if (!shown.length) { v.innerHTML = `<p class="empty">${books.length ? "No book matches these filters." : "No books yet. Press Scan to read your folders."}</p>`; return; }
+  limit = 0; v.scrollTop = 0;
+  v.innerHTML = state.view === "grid" ? '<div class="grid"></div>' : "<table><thead><tr><th>Title<th>Author<th>Publisher<th>Year<th>Edition<th>ISBN<th>Status</tr></thead><tbody></tbody></table>";
+  more();
+}
+function more() {
+  if (limit >= shown.length || state.view === "map" || state.view === "dupes") return;
+  const part = shown.slice(limit, limit += 150);
+  const html = state.view === "grid"
+    ? part.map(b => `<button class="card" data-id="${b.id}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
+    : part.map(b => `<tr data-id="${b.id}"><td><button>${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
+  $("#view .grid, #view tbody").insertAdjacentHTML("beforeend", html);
+}
+$("#view").addEventListener("scroll", e => { const v = e.target; if (v.scrollTop + v.clientHeight * 2 > v.scrollHeight) more(); });
+
+/* ---------- mindmap ---------- */
+function allTags() { const n = new Map(); for (const b of books) for (const t of b.tags) n.set(t, (n.get(t) || 0) + 1); return [...n].sort((a, b) => b[1] - a[1]); }
+function renderMap() {
+  const v = $("#view");
+  v.innerHTML = `<div class="maptools"><label>Centre on <input id="centre" list="taglist" placeholder="any subject" value="${esc(state.centre)}"></label><datalist id="taglist">${allTags().filter(t => t[1] > 1).map(([t]) => `<option>${esc(t)}</option>`).join("")}</datalist>
+    <label>Branches <select id="by"><option value="cats">Subjects</option><option value="tags">Tags</option><option value="authors">Authors</option><option value="publisher">Publishers</option></select></label>
+    <button data-m="out" aria-label="Zoom out">−</button><button data-m="in" aria-label="Zoom in">+</button><button data-m="fit">Fit</button><button data-m="svg">Save as SVG</button>
+    <span class="hint">Click a branch to open it · right-click to centre on it · drag to move</span></div><div style="height:100%"></div>`;
+  $("#by").value = state.by;
+  mind = new MindMap(v.lastElementChild, {onBook: openBook, onFilter: (bs, label) => { only = {ids: new Set(bs.map(b => b.id)), label}; state.view = "grid"; render(); }});
+  mind.onRoot = n => { state.centre = n.label; $("#centre").value = n.label; state.by = "tags"; $("#by").value = "tags"; };
+  drawMap();
+}
+function drawMap() {
+  const c = fold(state.centre.trim());
+  const set = c ? shown.filter(b => b._tags.includes(c) || b.cats.some(x => fold(x) === c)) : shown;
+  if (!set.length) { toast(c ? `No book in this selection has the subject “${state.centre}”.` : "No book matches these filters."); if (!c) { $("#view svg g").replaceChildren(); return; } state.centre = ""; $("#centre").value = ""; return drawMap(); }
+  const picked = [...state.f.tags].map(t => t.toLowerCase());
+  const label = c ? state.centre : picked.length ? picked.join(" + ") : state.f.cats.size === 1 ? [...state.f.cats][0] : shown.length < books.length ? "Selection" : "My books";
+  mind.show(set, label, c && state.by === "cats" ? "tags" : state.by, [...(c ? [state.centre.toLowerCase()] : []), ...picked, ...(state.f.cats.size === 1 ? [[...state.f.cats][0].toLowerCase()] : [])]);
+}
+
+/* ---------- book page ---------- */
+function field(name, k, v) { return v ? `<dt>${name}</dt><dd>${k ? `<button class="link" data-go="${k}" data-v="${esc(v)}">${esc(v)}</button>` : esc(v)}</dd>` : ""; }
+const openBook = guard(async id => {
+  const b = await api("book/" + id), d = $("#book"), s = b.suggest;
+  d.innerHTML = `<div class="sheet"><div class="head">${coverHTML(b)}<div><h2>${esc(b.title)}</h2>${b.subtitle ? `<p class="sub">${esc(b.subtitle)}</p>` : ""}
+    <span class="badge ${b.status}">${STATUS[b.status]}</span>
+    <dl>${b.authors.length ? `<dt>Author</dt><dd>${b.authors.map(a => `<button class="link" data-go="authors" data-v="${esc(a)}">${esc(a)}</button>`).join(", ")}</dd>` : ""}
+    ${field("Publisher", "publisher", b.publisher)}${field("Published", "", b.date || b.year)}${field("Edition", "", b.edition)}${field("ISBN", "", b.isbn)}
+    ${field("Language", "", LANGS[b.language] || b.language)}${field("Pages", "", b.pages)}${field("Subject", "", b.cats.join(", "))}${field("Source", "", b.source)}</dl>
+    <div class="tags">${b.tags.map(t => `<button class="chip" data-go="tags" data-v="${esc(t)}">#${esc(t)}</button>`).join("")}</div></div></div>
+    ${b.status === "title" ? '<p class="sub">Found by title and author: your file may be a different edition from the one described here.</p>' : ""}
+    ${s ? `<div class="note">The ISBN in this file (${esc(s.isbn)}) belongs to “${esc(s.title)}”${s.authors.length ? " by " + esc(s.authors.join(", ")) : ""}. <button data-act="accept">Yes, that is this book</button></div>` : ""}
+    ${b.error ? `<div class="note">This file could not be fully read: ${esc(b.error)}</div>` : ""}
+    ${b.description ? `<h3>Description</h3><div>${esc(b.description)}</div>` : ""}
+    <h3>${b.files.length > 1 ? b.files.length + " files" : "File"}</h3>${b.files.map((f, i) => `<div class="file"><code>${esc(f.path)}</code><small>${(f.size / 1048576).toFixed(1)} MB</small><button data-act="open" data-i="${i}">Open</button><button data-act="reveal" data-i="${i}">Show in folder</button></div>`).join("")}
+    <div class="row"><button data-act="find">Find the right book…</button><button data-act="edit">Edit details…</button><button data-act="map">Mindmap of its main tag</button><button class="primary push" data-act="close">Close</button></div></div>`;
+  d.onclick = guard(async e => {
+    if (e.target === d) return d.close();
+    const go = e.target.closest("[data-go]"), act = e.target.closest("[data-act]")?.dataset.act;
+    if (go) { d.close(); clear(); state.f[go.dataset.go].add(go.dataset.v); state.open.add(go.dataset.go); if (state.view === "map" || state.view === "dupes") state.view = "grid"; return render(); }
+    if (act === "close") d.close();
+    if (act === "open" || act === "reveal") await api(`book/${id}/${act}`, {path: b.files[e.target.dataset.i].path});
+    if (act === "accept") { await api(`book/${id}/apply`, s); await load(); openBook(id); }
+    if (act === "find") findBook(b);
+    if (act === "edit") editBook(b);
+    if (act === "map" && b.tags.length) { d.close(); clear(); state.view = "map"; state.by = "tags"; state.centre = b.tags[0]; render(); }
+  });
+  if (!d.open) d.showModal();
+  d.scrollTop = 0;
+});
+function findBook(b) {
+  const d = $("#dialog"); let found = [];
+  d.innerHTML = `<div class="sheet"><h2>Find the right book</h2><p class="sub">Type an ISBN, or words from the title and author. Picking a result replaces this book's details.</p>
+    <form class="row"><input name="q" style="flex:1" value="${esc(b.isbn && b.status !== "none" ? b.isbn : [b.title, b.authors[0]].filter(Boolean).join(" "))}" aria-label="ISBN or words"><button class="primary">Search</button><button type="button" data-x>Cancel</button></form><div id="cands"></div></div>`;
+  $("form", d).onsubmit = guard(async e => {
+    e.preventDefault(); $("#cands").innerHTML = '<p class="sub">Searching…</p>';
+    try { found = await api("search", {q: e.target.q.value}); } catch (x) { $("#cands").innerHTML = ""; throw x; }
+    $("#cands").innerHTML = found.length ? found.map((r, i) => `<button class="cand" data-c="${i}"><span><strong>${esc(r.title)}</strong>${r.subtitle ? ": " + esc(r.subtitle) : ""}<small>${esc([r.authors.join(", "), r.publisher, r.date, r.edition, r.isbn].filter(Boolean).join(" · "))}</small><small>${esc(r.source)}</small></span></button>`).join("") : '<p class="sub">Nothing found. Try fewer words.</p>';
+  });
+  d.onclick = guard(async e => {
+    if (e.target === d || e.target.closest("[data-x]")) return d.close();
+    const c = e.target.closest("[data-c]");
+    if (c) { await api(`book/${b.id}/apply`, found[c.dataset.c]); d.close(); await load(); openBook(b.id); }
+  });
+  d.showModal();
+}
+function editBook(b) {
+  const d = $("#dialog"), rows = [["title", "Title"], ["subtitle", "Subtitle"], ["authors", "Authors", "Separate with ;"], ["publisher", "Publisher"], ["date", "Published"], ["edition", "Edition"], ["isbn", "ISBN"], ["language", "Language", "Two letters: en, fr…"], ["tags", "Tags", "Separate with ;"]];
+  d.innerHTML = `<div class="sheet"><h2>Edit details</h2><form><div class="form">${rows.map(([k, n, h]) => `<label for="e_${k}">${n}</label><input id="e_${k}" name="${k}" value="${esc(Array.isArray(b[k]) ? b[k].join("; ") : b[k])}">${h ? `<p>${h}</p>` : ""}`).join("")}<label for="e_d">Description</label><textarea id="e_d" name="description">${esc(b.description)}</textarea></div>
+    <div class="row"><span class="sub">Your changes are kept when the library is scanned again.</span><button type="button" class="push" data-x>Cancel</button><button class="primary">Save</button></div></form></div>`;
+  $("form", d).onsubmit = guard(async e => {
+    e.preventDefault(); const v = Object.fromEntries(new FormData(e.target));
+    for (const k of ["authors", "tags"]) v[k] = [...new Set(v[k].split(";").map(x => x.trim()).filter(Boolean).map(x => k === "tags" ? x.replace(/^#/, "").toLowerCase() : x))];
+    v.description = v.description.replace(/\r\n/g, "\n");
+    if (v.date !== b.date) v.year = +(v.date.match(/\d{4}/)?.[0]) || null;
+    await api(`book/${b.id}/edit`, v); d.close(); await load(); openBook(b.id);
+  });
+  d.onclick = e => { if (e.target.closest("[data-x]")) d.close(); };
+  d.showModal();
+}
+const settings = guard(async () => {
+  const s = await api("settings"), d = $("#dialog");
+  d.innerHTML = `<div class="sheet"><h2>Settings</h2><form><div class="form"><label for="s_f">Folders</label><textarea id="s_f" name="folders">${esc(s.folders.join("\n"))}</textarea><p>One folder or drive per line. Files are only read, never changed.</p>
+    <label for="s_g">Google Books key</label><input id="s_g" name="google_key" type="password" autocomplete="off" value="${esc(s.google_key)}"><p>Optional. A free API key finds more books and descriptions.</p>
+    <label for="s_s">At start</label><label><input id="s_s" type="checkbox" name="scan_on_start" ${s.scan_on_start ? "checked" : ""}> Look for new books</label></div>
+    <div class="row"><button type="button" class="push" data-x>Cancel</button><button class="primary">Save</button></div></form></div>`;
+  $("form", d).onsubmit = guard(async e => {
+    e.preventDefault(); const f = e.target;
+    await api("settings", {folders: f.folders.value.split("\n").map(x => x.trim()).filter(Boolean), google_key: f.google_key.value.trim(), scan_on_start: f.scan_on_start.checked});
+    d.close(); toast("Settings saved. Press Scan to use them.");
+  });
+  d.onclick = e => { if (e.target.closest("[data-x]")) d.close(); };
+  d.showModal();
+});
+
+/* ---------- events ---------- */
+function clear() { only = null; sug.hidden = true; state.q = $("#q").value = ""; state.from = state.to = ""; state.centre = ""; for (const k in state.f) state.f[k].clear(); }
+const input = $("#q"), sug = $("#suggest"); let pick = -1, options = [], timer;
+function suggest() {
+  const m = input.value.match(/(?:#|tag:)"?([^"#]*)$/i) || input.value.match(/(\S{2,})$/), t = m && fold(m[1]).trim(), hash = m && /^(#|tag:)/i.test(m[0]);
+  options = m && (t || hash) ? allTags().filter(([x]) => fold(x).includes(t)).sort((a, b) => fold(b[0]).startsWith(t) - fold(a[0]).startsWith(t)).slice(0, hash ? 12 : 5).map(([x, n]) => [x, n, m[0]]) : [];
+  pick = hash && options.length ? 0 : -1; sug.hidden = !options.length;
+  sug.innerHTML = options.map(([x, n], i) => `<li role="option" data-i="${i}" aria-selected="${i === pick}">#${esc(x)}<small>${n} ${n === 1 ? "book" : "books"}</small></li>`).join("");
+}
+function choose(i) {
+  const [tag, , raw] = options[i]; input.value = input.value.slice(0, input.value.length - raw.length).trim(); state.q = input.value;
+  state.f.tags.add(tag); state.open.add("tags"); sug.hidden = true; options = []; if (state.view === "dupes") state.view = "grid"; render(); input.focus();
+}
+input.oninput = () => { suggest(); clearTimeout(timer); timer = setTimeout(() => { state.q = input.value; if (state.view === "dupes") state.view = "grid"; render(); }, 180); };
+input.onkeydown = e => {
+  if (sug.hidden) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); pick = (pick + (e.key === "ArrowDown" ? 1 : -1) + options.length) % options.length; [...sug.children].forEach((l, i) => l.setAttribute("aria-selected", i === pick)); }
+  else if (e.key === "Enter" && pick >= 0) { e.preventDefault(); clearTimeout(timer); choose(pick); } else if (e.key === "Escape" || e.key === "Enter") sug.hidden = true;
+};
+input.onblur = () => setTimeout(() => sug.hidden = true, 150);
+sug.onmousedown = e => { const l = e.target.closest("li"); if (l) { e.preventDefault(); clearTimeout(timer); choose(+l.dataset.i); } };
+document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { state.view = b.dataset.view; render(); });
+$("#sort").onchange = e => { state.sort = e.target.value; render(); };
+const F = $("#filters");
+F.addEventListener("toggle", e => { const k = e.target.dataset.k; if (k) e.target.open ? state.open.add(k) : state.open.delete(k); }, true);
+F.addEventListener("change", e => {
+  const t = e.target;
+  if (t.dataset.f) { t.checked ? state.f[t.dataset.f].add(t.value) : state.f[t.dataset.f].delete(t.value); render(); }
+  if (t.id === "any") { state.any = t.checked; render(); }
+  if (t.id === "from" || t.id === "to") { state[t.id] = t.value; render(); }
+});
+F.addEventListener("input", e => { const k = e.target.dataset.find; if (k) { state.find[k] = e.target.value; renderFilters(); } });
+$("#chips").onclick = e => { const c = e.target.dataset; if (!c.chip) return; if (c.chip === "all") clear(); else if (c.chip === "only") only = null; else if (c.chip === "years") state.from = state.to = ""; else state.f[c.chip].delete(c.v); render(); };
+$("#view").addEventListener("click", e => {
+  const c = e.target.closest("[data-id]"); if (c) return openBook(+c.dataset.id);
+  const m = e.target.dataset?.m; if (m) ({in: () => mind.zoom(1.3), out: () => mind.zoom(1 / 1.3), fit: () => mind.fit(), svg: () => mind.exportSVG()})[m]();
+});
+$("#view").addEventListener("change", e => { if (e.target.id === "centre") { state.centre = e.target.value; drawMap(); } if (e.target.id === "by") { state.by = e.target.value; drawMap(); } });
+const menu = $("#menu"), moreBtn = $("#more");
+document.addEventListener("click", e => { const on = e.target === moreBtn && menu.hidden; menu.hidden = !on; moreBtn.setAttribute("aria-expanded", on); });
+menu.onclick = guard(async e => {
+  const a = e.target.dataset.do;
+  if (a === "settings") settings();
+  if (a === "retry") { await api("scan", {retry: true}); poll(); }
+  if (a === "quit") { await api("quit", {}); document.body.innerHTML = '<p class="empty">Book Library is closed. You can close this tab.</p>'; quitting = true; }
+});
+$("#scan").onclick = guard(async () => { await api(busy ? "stop" : "scan", {}); poll(); });
+document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !$("dialog[open]")) { e.preventDefault(); input.focus(); } });
+
+/* ---------- data ---------- */
+async function load() {
+  const d = await api("books"); rev = d.rev; books = d.books;
+  for (const b of books) { b._tags = b.tags.map(fold); b._t = fold([b.title, b.subtitle, b.authors.join(" "), b.publisher, b.isbn, b.year, b.tags.join(" "), b.cats.join(" "), b.paths].join(" ")); b._s = fold(b.title).replace(/^(the|a|an|le|la|les|l'|un|une) ?/, ""); b._a = fold((b.authors[0] || "").split(" ").pop()); }
+  byId = new Map(books.map(b => [b.id, b]));
+  const v = $("#view"), top = v.scrollTop, had = limit; 
+  if (state.view === "dupes" || state.view === "map" && mind) return;               // do not rearrange a map being read
+  render(); while (limit < had && limit < shown.length) more(); v.scrollTop = top;
+}
+let busy = false, quitting = false, last = 0, lastMsg = "", pollTimer;
+async function poll() {
+  clearTimeout(pollTimer); if (quitting) return;
+  try {
+    const s = await api("status"), was = busy; busy = s.phase !== "idle";
+    $("#scan").textContent = busy ? "Stop" : "Scan"; $("#progress").hidden = !busy;
+    if (busy) { $("#ptext").textContent = s.total ? `${s.phase}: ${s.done.toLocaleString("en")} of ${s.total.toLocaleString("en")}` : `${s.phase}…`; s.total ? $("#pbar").value = s.done / s.total : $("#pbar").removeAttribute("value"); }
+    if (!busy && s.message && s.message !== lastMsg) toast(s.message);
+    lastMsg = busy ? "" : s.message;
+    if (s.rev !== rev && (!busy || Date.now() - last > 15000) || was && !busy) { last = Date.now(); await load(); }
+  } catch { $("#progress").hidden = false; $("#ptext").textContent = "Book Library is not running. Start it again with “Book Library.bat”."; }
+  pollTimer = setTimeout(poll, busy ? 1500 : 5000);
+}
+load().catch(e => toast(e.message)).then(poll);

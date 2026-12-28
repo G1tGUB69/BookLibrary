@@ -1,0 +1,129 @@
+# Book Library
+
+A Windows app that turns folders full of ebooks into a searchable library, with covers, authors,
+publishers, editions, tags, mindmaps and a duplicate finder. It runs on your PC and opens in your browser.
+
+![Cover grid](docs/screenshots/covers.jpg)
+
+## Features
+
+- **Reads your folders or drives**, network drives included. It lists PDF, EPUB, MOBI, AZW, DjVu, CHM,
+  CBR/CBZ, DOC/DOCX and RTF files, plus folders of scanned pages (20 pictures or more) and
+  audiobook folders. New files are picked up at each start.
+- **Finds the ISBN** inside the file (EPUB and MOBI details, the first and last pages of a PDF) or in its name,
+  then looks it up online. Without an ISBN, it searches by title and author.
+- **Fills in the details**: title, author, publisher, publishing date, edition, language, description.
+- **Covers** come from the book itself; if there is none, or it is only a plain title page, from Open Library.
+- **Tags** come from library catalogues, the title, the file's keywords and your folder names. French and English
+  subjects are merged ("jeux vidéo" and "computer games" become `video games`).
+- **Search and filters**: free text, tags, subject, author, publisher, years, language, format, edition,
+  identification status, missing cover or ISBN, duplicates.
+- **Mindmaps** from any subject, author or publisher.
+- **Duplicates**: find copies of the same book and delete the ones you choose.
+- **Corrections**: pick the right book from online results, or edit any detail. Your edits are kept.
+- **Export** the list to CSV (opens in Excel).
+
+### Search by tags
+
+Type `#` in the search box to pick a tag. Pick several to narrow down, or tick **Match any selected tag** to widen.
+Tags also work with ordinary words: `#programming python`.
+
+![Tag search](docs/screenshots/tag-search.jpg)
+
+### Mindmap
+
+Click a branch to open it: each level narrows down the books of the one before, down to the books themselves.
+Right-click a branch to put it in the centre, or type a subject in **Centre on**. The map follows the current
+filters and can be saved as an SVG picture.
+
+![Mindmap](docs/screenshots/mindmap.jpg)
+
+### Book page
+
+Open the file, show it in its folder, or jump to other books by the same author, publisher or tag.
+
+![Book page](docs/screenshots/book.jpg)
+
+### Duplicates
+
+Four kinds are listed separately: identical copies, different files of the same book, possible different editions,
+and the same book in other formats.
+
+![Duplicates](docs/screenshots/duplicates.jpg)
+
+- Nothing is ticked for you. **Tick identical copies in** ticks a whole folder's copies when the same file
+  also exists in another folder.
+- One copy of each book always stays, and the exact list of files is shown before anything is deleted.
+- An "identical" copy is recognised by its name and size; samples of its contents are compared with the copy
+  you keep just before deleting. If they differ, the file is left alone.
+- On the PC's own disks, files go to the Recycle Bin. On a NAS, they go to its `#recycle` folder only if the
+  NAS has that turned on. The result tells you which happened.
+
+Deleting ticked duplicates is the only thing that changes your book folders. Everything else only reads them.
+
+## Install and run
+
+You need Windows and [Python](https://www.python.org/) 3.10 or newer.
+
+```powershell
+py -m pip install --user -r requirements.txt
+```
+
+Then double-click **Book Library.bat**. To close the app, use **Menu > Quit Book Library**.
+
+The folders to read are set in **Menu > Settings**, one per line (default: `\\gub_nas\2_BOOKS`). The first scan of a
+large library on a network drive takes a while, because every book is opened and online catalogues are asked politely.
+You can use the library meanwhile, or stop and carry on later.
+
+## How sure is it?
+
+| Label | Meaning |
+|---|---|
+| ISBN confirmed | The ISBN was read in the file, and the catalogue's title or author agrees |
+| Matched by title | Found by title and author; your file may be another edition |
+| To check | There is an ISBN in the file, but the catalogue does not know it or gives another title |
+| Not identified | Nothing convincing was found; details come from the file and its name |
+| Set by you | You picked the right book yourself |
+
+Scanned PDFs have no readable text, so an ISBN printed in them cannot be found.
+**Menu > Look up unidentified books again** retries the last two kinds of automatic result.
+
+## Online sources
+
+[Open Library](https://openlibrary.org/developers/api) and the
+[BnF general catalogue](https://api.bnf.fr/fr/api-sru-catalogue-general) are used without an account.
+[Google Books](https://developers.google.com/books) is optional and needs a free API key, set in Settings.
+Only ISBNs, titles and author names are sent; files never leave your PC.
+
+## Change subjects and tags
+
+`blib/topics.json` holds the names given to your folders (`folders`), the tags that are merged (`aliases`; an empty
+name drops the tag) and the words that add a tag (`keywords`). Restart the app, and the next scan applies your changes.
+
+## Where data is kept
+
+The database, covers and settings (including the Google key) are in `data\` next to the app, which git ignores.
+The app answers only to this PC (`127.0.0.1:8765`). Set `BOOKLIBRARY_PORT` or `BOOKLIBRARY_DATA` to change the port
+or the data folder.
+
+## Tests
+
+```powershell
+py -m unittest discover -s tests
+```
+
+## Project layout
+
+```text
+app.pyw              starts the server and opens the browser
+blib/library.py      database, scanning, background work
+blib/extract.py      reads details, text and covers from files
+blib/names.py        understands file names
+blib/isbn.py         finds and checks ISBNs
+blib/online.py       Open Library, BnF and Google Books, and choosing the right match
+blib/tags.py         subjects and tags (with topics.json)
+blib/duplicates.py   finds and deletes duplicates
+blib/server.py       local web server
+web/                 the interface
+tests/               unit tests
+```

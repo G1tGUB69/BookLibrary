@@ -1,0 +1,667 @@
+{
+ "folders": {
+  "#overall#": "",
+  "_101xxx": "",
+  "_affaires_sensibles": "Current affairs",
+  "_archi": "Architecture",
+  "_art&anim": "Art & animation",
+  "_artbook": "Artbooks",
+  "_Business": "Business",
+  "_carriere": "Career",
+  "_cooking": "Cooking",
+  "_creativity_brainstorm": "Creativity",
+  "_culture": "Culture",
+  "_design & crea": "Design",
+  "_DevPerso": "Personal development",
+  "_DIY": "DIY",
+  "_Droit": "Law",
+  "_eco": "Economics",
+  "_ergo": "Ergonomics",
+  "_eso&crypto": "Esotericism & cryptozoology",
+  "_fauna&flora": "Animals & plants",
+  "_funny": "Humour",
+  "_Game Documents": "Game documents",
+  "_GameEngine": "Game engines",
+  "_game_art": "Game art",
+  "_game_manuels": "Game manuals",
+  "_game_studies": "Game studies",
+  "_gamification": "Gamification",
+  "_GD": "Game design",
+  "_GD_Doc_Theory": "Game design",
+  "_GD_reverse": "Reverse design",
+  "_History": "History",
+  "_HumanBody": "Human body",
+  "_LD": "Level design",
+  "_lego_build": "LEGO",
+  "_magie": "Magic tricks",
+  "_MartialArts": "Martial arts",
+  "_Maths&Logic": "Maths & logic",
+  "_monetization": "Monetization",
+  "_mythology": "Mythology",
+  "_narrativeDesign": "Narrative design",
+  "_painting_figs": "Miniature painting",
+  "_PNL&psycho": "Psychology & NLP",
+  "_production_JV": "Game production",
+  "_programmation": "Programming",
+  "_projectmanagement": "Project management",
+  "_QA": "QA & testing",
+  "_quote": "Quotes",
+  "_roman": "Novels",
+  "_science": "Science",
+  "_storytelling": "Storytelling",
+  "_survival": "Survival",
+  "_TableTopGameDesign": "Tabletop games",
+  "_tuto_jv": "Game dev tutorials",
+  "_tuto_softs": "Software tutorials",
+  "_UX": "UX",
+  "_VG": "Video games",
+  "_VG_Guides": "Game guides",
+  "_VG_History": "Video game history",
+  "_Weapon": "Weapons"
+ },
+ "aliases": {
+  "jeux video": "video games",
+  "jeu video": "video games",
+  "computer games": "video games",
+  "electronic games": "video games",
+  "jeux d'ordinateur": "video games",
+  "videogames": "video games",
+  "jeux": "games",
+  "jeu": "games",
+  "psychologie": "psychology",
+  "philosophie": "philosophy",
+  "histoire": "history",
+  "economie": "economics",
+  "economie politique": "economics",
+  "sociologie": "sociology",
+  "politique": "politics",
+  "droit": "law",
+  "biologie": "biology",
+  "medecine": "medicine",
+  "sante": "health",
+  "mathematiques": "mathematics",
+  "maths": "mathematics",
+  "informatique": "computer science",
+  "programmation": "programming",
+  "computer programming": "programming",
+  "computers": "computer science",
+  "botanique": "botany",
+  "ecologie": "ecology",
+  "physique": "physics",
+  "chimie": "chemistry",
+  "linguistique": "linguistics",
+  "religions": "religion",
+  "musique": "music",
+  "cinema": "film",
+  "motion pictures": "film",
+  "peinture": "painting",
+  "dessin": "drawing",
+  "arts": "art",
+  "architectural design": "architecture",
+  "symboles": "symbols",
+  "symbolisme": "symbols",
+  "mythologie": "mythology",
+  "education": "education",
+  "enseignement": "education",
+  "creation litteraire": "creative writing",
+  "authorship": "creative writing",
+  "design": "design",
+  "conception": "design",
+  "socio": "sociology",
+  "ethno": "ethnology",
+  "demo": "",
+  "comm": "communication",
+  "sc. politiques": "politics",
+  "relat. inter": "international relations",
+  "relations internationales": "international relations",
+  "drt public administratif": "public law",
+  "droit public": "public law",
+  "droit administratif": "public law",
+  "constitutionnel": "constitutional law",
+  "droit constitutionnel": "constitutional law",
+  "crit. litt": "literary criticism",
+  "critique litteraire": "literary criticism",
+  "litterature": "literature",
+  "geographie": "geography",
+  "geopolitique": "geopolitics",
+  "geopolitics": "geopolitics",
+  "psychanalyse": "psychoanalysis",
+  "psychanalyse generale": "psychoanalysis",
+  "philosophie generale": "philosophy",
+  "psycho sociale": "social psychology",
+  "psychologie sociale": "social psychology",
+  "fiscalite": "taxation",
+  "histoire asie": "history of asia",
+  "histoire ameriques": "history of the americas",
+  "histoire de la france": "history of france",
+  "histoire contemporaine": "modern history",
+  "histoire moderne": "modern history",
+  "antiquite archeologie": "archaeology",
+  "archeologie": "archaeology",
+  "moyen age": "middle ages",
+  "economie ouvrages generaux": "economics",
+  "politique economique": "economic policy",
+  "politique publique": "public policy",
+  "politique et gouvernement": "politics",
+  "histoires des religions": "religion",
+  "sciences sociales": "social sciences",
+  "signes et symboles": "symbols",
+  "symbolism": "symbols",
+  "symbole": "symbols",
+  "esoterisme": "esotericism",
+  "christianisme": "christianity",
+  "management ressources humaines": "human resources",
+  "neurosciences": "neuroscience",
+  "sciences cognitives": "cognitive science",
+  "cerveau": "brain",
+  "urbanisme": "urban planning",
+  "paysage": "landscape",
+  "langues": "language",
+  "language and languages": "language",
+  "linguistics": "linguistics",
+  "sexualite": "sexuality",
+  "ethnologie": "ethnology",
+  "anthropologie": "anthropology",
+  "epistemologie": "epistemology",
+  "medias": "media",
+  "droits de l'homme": "human rights",
+  "marketing publicite": "marketing",
+  "musique et son": "music & sound",
+  "ergonomie": "ergonomics",
+  "droit d'auteur": "copyright",
+  "propriete intellectuelle": "copyright",
+  "civilisation": "civilisation",
+  "societe": "sociology",
+  "social aspects": "",
+  "aspect social": "",
+  "psychological aspects": "psychology",
+  "aspect psychologique": "psychology",
+  "lutte contre": "",
+  "france": "",
+  "amparo": "",
+  "terminologie": "",
+  "methodologie": "",
+  "methodology": "",
+  "ouvrages generaux": "",
+  "developpement": "",
+  "development": "",
+  "aspect economique": "",
+  "conception et construction": "",
+  "design and construction": "",
+  "technique": "",
+  "techniques": "",
+  "technology": "",
+  "united states": "",
+  "etats unis": "",
+  "amerique": "",
+  "textbook": "",
+  "juvenile literature": "",
+  "ouvrages pour la jeunesse": "",
+  "fiction, general": "",
+  "plantes": "botany",
+  "plants": "botany",
+  "jeux de role": "role-playing games",
+  "jeux de societe": "board games",
+  "jeux video, conception": "game design",
+  "computer games, design": "game design",
+  "jeux d'entreprise": "gamification",
+  "dessins animes": "animation",
+  "bandes dessinees": "comics",
+  "comic books, strips, etc": "comics",
+  "life sciences": "biology"
+ },
+ "keywords": {
+  "game design": [
+   "game design",
+   "game designer",
+   "designing games",
+   "conception de jeux",
+   "video games design",
+   "computer games design"
+  ],
+  "level design": [
+   "level design",
+   "level designer"
+  ],
+  "narrative": [
+   "narrative",
+   "storytelling",
+   "story telling",
+   "quests",
+   "game writing",
+   "recit",
+   "narration"
+  ],
+  "video games": [
+   "video game",
+   "video games",
+   "videogame",
+   "videogames",
+   "jeux video",
+   "jeu video",
+   "nintendo",
+   "playstation",
+   "sega",
+   "arcade",
+   "retro gamer",
+   "atari"
+  ],
+  "board games": [
+   "board game",
+   "board games",
+   "boardgame",
+   "boardgames",
+   "tabletop",
+   "jeux de societe",
+   "hobby games"
+  ],
+  "role-playing games": [
+   "rpg",
+   "role playing",
+   "roleplaying",
+   "dungeon master",
+   "kobold",
+   "jeu de role",
+   "jeux de role"
+  ],
+  "worldbuilding": [
+   "worldbuilding",
+   "world building"
+  ],
+  "gamification": [
+   "gamification",
+   "gamify",
+   "serious games",
+   "serious game"
+  ],
+  "monetization": [
+   "monetization",
+   "free to play",
+   "freemium"
+  ],
+  "programming": [
+   "programming",
+   "programmation",
+   "programmer",
+   "python",
+   "javascript",
+   "java",
+   "c++",
+   "coding",
+   "coder"
+  ],
+  "game development": [
+   "game development",
+   "game programming",
+   "game scripting",
+   "game engine",
+   "unity",
+   "unreal",
+   "xna",
+   "flash",
+   "developpement de jeux"
+  ],
+  "artificial intelligence": [
+   "artificial intelligence",
+   "intelligence artificielle",
+   "machine learning",
+   "game ai"
+  ],
+  "procedural generation": [
+   "procedural",
+   "procedurale"
+  ],
+  "user experience": [
+   "ux",
+   "user experience",
+   "usability",
+   "user interface",
+   "ergonomie",
+   "human computer interaction"
+  ],
+  "psychology": [
+   "psychology",
+   "psychologie",
+   "psychological",
+   "cognitive",
+   "behavior",
+   "behaviour",
+   "mind"
+  ],
+  "body language": [
+   "body language",
+   "nonverbal",
+   "langage corporel"
+  ],
+  "neurolinguistic programming": [
+   "nlp",
+   "pnl",
+   "neuro linguistic",
+   "neurolinguistic"
+  ],
+  "philosophy": [
+   "philosophy",
+   "philosophie",
+   "ethique",
+   "ethics",
+   "metaphysique"
+  ],
+  "mathematics": [
+   "mathematics",
+   "mathematiques",
+   "maths",
+   "algebra",
+   "probability",
+   "probabilites",
+   "statistics",
+   "statistique",
+   "statistiques"
+  ],
+  "game theory": [
+   "game theory",
+   "theorie des jeux"
+  ],
+  "drawing": [
+   "drawing",
+   "draw",
+   "dessin",
+   "dessiner",
+   "sketching"
+  ],
+  "painting": [
+   "painting",
+   "peinture",
+   "watercolor",
+   "painter"
+  ],
+  "animation": [
+   "animation",
+   "animator",
+   "animating"
+  ],
+  "concept art": [
+   "concept art",
+   "the art of",
+   "artbook",
+   "design works"
+  ],
+  "colour": [
+   "color",
+   "colour",
+   "couleur",
+   "couleurs"
+  ],
+  "typography": [
+   "typography",
+   "typographie"
+  ],
+  "architecture": [
+   "architecture",
+   "architect",
+   "architectural"
+  ],
+  "film": [
+   "film",
+   "cinema",
+   "movie",
+   "movies",
+   "screenwriting",
+   "scenario",
+   "screenplay"
+  ],
+  "music & sound": [
+   "music",
+   "musique",
+   "sound design",
+   "audio"
+  ],
+  "history": [
+   "history",
+   "histoire",
+   "historical"
+  ],
+  "politics": [
+   "politics",
+   "politique",
+   "political",
+   "geopolitique",
+   "democratie"
+  ],
+  "economics": [
+   "economics",
+   "economie",
+   "economic",
+   "monnaie",
+   "capitalisme"
+  ],
+  "sociology": [
+   "sociology",
+   "sociologie",
+   "societe",
+   "society"
+  ],
+  "religion": [
+   "religion",
+   "religions",
+   "islam",
+   "bible",
+   "christianisme",
+   "bouddhisme",
+   "judaisme",
+   "protestantisme",
+   "theologie"
+  ],
+  "mythology": [
+   "mythology",
+   "mythologie",
+   "myths",
+   "mythes",
+   "legends",
+   "folklore"
+  ],
+  "symbols": [
+   "symbols",
+   "symboles",
+   "symbolism"
+  ],
+  "law": [
+   "law",
+   "droit",
+   "droits",
+   "juridique",
+   "copyright"
+  ],
+  "management": [
+   "management",
+   "leadership",
+   "manager"
+  ],
+  "agile": [
+   "scrum",
+   "agile",
+   "kanban",
+   "lean"
+  ],
+  "production": [
+   "game producer",
+   "game production",
+   "producers handbook"
+  ],
+  "marketing": [
+   "marketing",
+   "advertising",
+   "publicite",
+   "publicitaires",
+   "branding"
+  ],
+  "careers": [
+   "career",
+   "careers",
+   "curriculum vitae",
+   "job",
+   "resume writing",
+   "entretien d'embauche"
+  ],
+  "creativity": [
+   "creativity",
+   "creativite",
+   "creative thinking",
+   "brainstorming",
+   "innovation"
+  ],
+  "education": [
+   "education",
+   "teaching",
+   "pedagogy",
+   "pedagogie",
+   "learning",
+   "apprentissage"
+  ],
+  "biology": [
+   "biology",
+   "biologie",
+   "cell",
+   "cells",
+   "cellule",
+   "molecular"
+  ],
+  "genetics": [
+   "genetics",
+   "genetique",
+   "gene",
+   "genes",
+   "genome",
+   "dna"
+  ],
+  "evolution": [
+   "evolution",
+   "evolutionary",
+   "darwin"
+  ],
+  "botany": [
+   "botany",
+   "botanique",
+   "plant",
+   "plants",
+   "plantes",
+   "orchids",
+   "cacti",
+   "trees",
+   "mycorrhiza"
+  ],
+  "ecology": [
+   "ecology",
+   "ecologie",
+   "environment",
+   "biodiversity",
+   "conservation"
+  ],
+  "zoology": [
+   "zoology",
+   "zoologie",
+   "animals",
+   "animaux",
+   "birds",
+   "mammals",
+   "insects",
+   "insect",
+   "entomology"
+  ],
+  "microbiology": [
+   "microbiology",
+   "bacteria",
+   "virus",
+   "viruses",
+   "viral",
+   "bacterial"
+  ],
+  "medicine": [
+   "medicine",
+   "medecine",
+   "medical",
+   "disease",
+   "diseases",
+   "maladies",
+   "maladie",
+   "clinical",
+   "cancer"
+  ],
+  "neuroscience": [
+   "neuroscience",
+   "neurosciences",
+   "brain",
+   "cerveau",
+   "neurology",
+   "neurons"
+  ],
+  "physics": [
+   "physics",
+   "physique",
+   "quantum"
+  ],
+  "chemistry": [
+   "chemistry",
+   "chimie",
+   "chromatography",
+   "biochemistry"
+  ],
+  "astronomy": [
+   "astronomy",
+   "astronomie",
+   "cosmology",
+   "universe"
+  ],
+  "cooking": [
+   "cooking",
+   "recipes",
+   "recipe",
+   "cuisine",
+   "recettes",
+   "cookbook"
+  ],
+  "lego": [
+   "lego"
+  ],
+  "miniatures": [
+   "painting guide",
+   "miniatures",
+   "figurines"
+  ],
+  "martial arts": [
+   "martial arts",
+   "karate",
+   "judo",
+   "aikido",
+   "kung fu",
+   "self defense",
+   "arts martiaux"
+  ],
+  "survival": [
+   "survival",
+   "survie",
+   "bushcraft"
+  ],
+  "weapons": [
+   "weapon",
+   "weapons",
+   "guns",
+   "gun",
+   "armes"
+  ],
+  "anatomy": [
+   "anatomy",
+   "anatomie",
+   "human body"
+  ],
+  "sexuality": [
+   "sexuality",
+   "sexualite"
+  ],
+  "language": [
+   "linguistics",
+   "linguistique",
+   "langue francaise",
+   "grammaire"
+  ]
+ }
+}

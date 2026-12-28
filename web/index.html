@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Book Library</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path fill='%231f6f5c' d='M2 2h3v12H2zM6 2h3v12H6z'/><path fill='%23c9822b' d='m10 3 3-.8 3 11.2-3 .8z'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Book Library</h1>
+  <div class="search">
+    <input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search title, author, ISBN… or #tag" aria-label="Search" aria-controls="suggest">
+    <ul id="suggest" role="listbox" hidden></ul>
+  </div>
+  <nav class="seg" aria-label="View">
+    <button data-view="grid">Covers</button><button data-view="list">List</button><button data-view="map">Mindmap</button><button data-view="dupes">Duplicates</button>
+  </nav>
+  <button id="scan">Scan</button>
+  <button id="more" aria-haspopup="true" aria-expanded="false">Menu</button>
+  <div id="menu" class="menu" hidden>
+    <button data-do="retry">Look up unidentified books again</button>
+    <a href="/api/export.csv" download>Export list (CSV)</a>
+    <button data-do="settings">Settings</button>
+    <button data-do="quit">Quit Book Library</button>
+  </div>
+</header>
+<div id="progress" hidden><span id="ptext"></span><progress id="pbar" max="1" value="0"></progress></div>
+<main>
+  <aside id="filters" aria-label="Filters"></aside>
+  <section id="content">
+    <div id="bar">
+      <strong id="count" aria-live="polite"></strong>
+      <div id="chips"></div>
+      <label class="sort">Sort <select id="sort">
+        <option value="title">Title</option><option value="author">Author</option><option value="newest">Newest published</option>
+        <option value="oldest">Oldest published</option><option value="added">Recently added</option><option value="size">File size</option>
+      </select></label>
+    </div>
+    <div id="view"></div>
+  </section>
+</main>
+<dialog id="book"></dialog>
+<dialog id="dialog"></dialog>
+<div id="toast" role="status" hidden></div>
+<script src="mindmap.js"></script>
+<script src="duplicates.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
