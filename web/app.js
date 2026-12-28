@@ -92,8 +92,17 @@ function matcher(skip, skipColumn) {
     return true;
   };
 }
+/* Sorting by title, author (surname) or publisher puts a heading before each first letter. */
+const LETTERS = {title: b => b._s, author: b => b._a, publisher: b => b._p};
+function letterOf(b) {
+  const x = LETTERS[state.sort](b).trim();
+  return !x ? (state.sort === "publisher" ? "No publisher" : state.sort === "author" ? "No author" : "#") : /^[a-z]/.test(x) ? x[0].toUpperCase() : "#";
+}
+const rank = l => l === "#" ? 0 : l.length === 1 ? 1 : 2;
+const byLetter = (a, b) => { const x = letterOf(a), y = letterOf(b); return rank(x) - rank(y) || x.localeCompare(y); };
 const SORTS = {
-  title: (a, b) => a._s.localeCompare(b._s, undefined, {numeric: true}), author: (a, b) => (a.authors[0] ? 0 : 1) - (b.authors[0] ? 0 : 1) || a._a.localeCompare(b._a),
+  publisher: (a, b) => byLetter(a, b) || a._p.localeCompare(b._p, undefined, {numeric: true}),
+  title: (a, b) => state.sort === "title" && byLetter(a, b) || a._s.localeCompare(b._s, undefined, {numeric: true}), author: (a, b) => byLetter(a, b) || a._a.localeCompare(b._a) || (a.authors[0] || "").localeCompare(b.authors[0] || ""),
   newest: (a, b) => (b.year || 0) - (a.year || 0), oldest: (a, b) => (a.year || 9999) - (b.year || 9999), added: (a, b) => b.added - a.added, size: (a, b) => b.size - a.size};
 
 function render() {
@@ -145,7 +154,8 @@ function renderView() {
   if (state.view === "map") return renderMap();
   mind = null;
   if (!shown.length && !(books.length && state.view === "list")) { v.innerHTML = `<p class="empty">${books.length ? "No book matches these filters." : "No books yet. Press Scan to read your folders."}</p>`; return; }
-  limit = 0; v.scrollTop = 0;
+  limit = 0; v.scrollTop = 0; letter = ""; letterCount = {};
+  if (LETTERS[state.sort]) for (const b of shown) { const l = letterOf(b); letterCount[l] = (letterCount[l] || 0) + 1; }
   if (state.view === "grid") v.innerHTML = '<div class="grid"></div>';
   else {
     // The table is rebuilt on every change: put the cursor back in the filter being typed in.
@@ -162,12 +172,19 @@ function renderView() {
 }
 /* Small covers or a tall window need more than one batch before there is anything to scroll. */
 function fill() { const v = $("#view"); do more(); while (limit < shown.length && v.scrollHeight < v.clientHeight * 2); }
+let letter = "", letterCount = {};
 function more() {
   if (limit >= shown.length || state.view === "map" || state.view === "dupes") return;
   const part = shown.slice(limit, limit += 150);
+  const heading = b => {
+    if (!LETTERS[state.sort] || letterOf(b) === letter) return "";
+    letter = letterOf(b);
+    const text = `<strong>${letter}</strong> <small>${letterCount[letter]}</small>`;
+    return state.view === "grid" ? `<div class="letter" role="heading" aria-level="2">${text}</div>` : `<tr class="letter"><td colspan="${COLUMNS.length}">${text}</tr>`;
+  };
   const html = state.view === "grid"
-    ? part.map(b => `<button class="card" data-id="${b.id}" title="${esc([b.title, b.authors[0]].filter(Boolean).join(" – "))}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${flag(b.language, true)}${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
-    : part.map(b => `<tr data-id="${b.id}"><td><button>${flag(b.language, true)}${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td>${esc(formatsOf(b).join(", "))}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
+    ? part.map(b => `${heading(b)}<button class="card" data-id="${b.id}" title="${esc([b.title, b.authors[0]].filter(Boolean).join(" – "))}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${flag(b.language, true)}${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
+    : part.map(b => `${heading(b)}<tr data-id="${b.id}"><td><button>${flag(b.language, true)}${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td>${esc(formatsOf(b).join(", "))}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
   $("#view .grid, #view tbody").insertAdjacentHTML("beforeend", html);
 }
 $("#view").addEventListener("scroll", e => { const v = e.target; if (v.scrollTop + v.clientHeight * 2 > v.scrollHeight) more(); });
@@ -474,9 +491,14 @@ $("#scan").onclick = guard(async () => { await api(busy ? "stop" : "scan", {}); 
 document.addEventListener("keydown", e => { if (e.key === "/" && !/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName) && !$("dialog[open]")) { e.preventDefault(); input.focus(); } });
 
 /* ---------- data ---------- */
+/* "Ernest Adams", "Adams, Ernest" and "Adams, Ernest (Artist)" all give "adams". */
+function surname(name) {
+  const x = fold(name || "").replace(/\([^)]*\)/g, "").trim();
+  return x.includes(",") ? x.split(",")[0].trim() : x.split(/\s+/).pop();
+}
 async function load() {
   const d = await api("books"); rev = d.rev; books = d.books;
-  for (const b of books) { b._tags = b.tags.map(fold); b._t = fold([b.title, b.subtitle, b.authors.join(" "), b.publisher, b.isbn, b.year, b.tags.join(" "), b.cats.join(" "), b.paths].join(" ")); b._s = fold(b.title).replace(/^(the|a|an|le|la|les|l'|un|une) ?/, ""); b._a = fold((b.authors[0] || "").split(" ").pop()); }
+  for (const b of books) { b._tags = b.tags.map(fold); b._t = fold([b.title, b.subtitle, b.authors.join(" "), b.publisher, b.isbn, b.year, b.tags.join(" "), b.cats.join(" "), b.paths].join(" ")); b._s = fold(b.title).replace(/^(the|a|an|le|la|les|l'|un|une) ?/, ""); b._a = surname(b.authors[0]); b._p = fold(b.publisher || "").trim(); }
   byId = new Map(books.map(b => [b.id, b]));
   const v = $("#view"), top = v.scrollTop, had = limit; 
   if (state.view === "dupes" || state.view === "map" && mind) return;               // do not rearrange a map being read

@@ -46,6 +46,12 @@ Click to choose one, or type to shorten the list. It only offers what your other
 
 The filters stay on when you switch to covers or the mindmap; click a filter's ✕ above the books to remove it.
 
+### Sort and letters
+
+**Sort** orders the covers and the list by title, author, publisher, date, size or date added. By title, author or publisher,
+the books are separated by first letter: `#`, `A`, `B`, `C`… with the number of books in each. `#` is for names starting
+with a digit or a symbol. Authors go by surname, and titles skip a leading "The", "A", "Le", "La" and so on.
+
 ### Search by tags
 
 Type `#` in the search box to pick a tag. Pick several to narrow down, or tick **Match any selected tag** to widen.
