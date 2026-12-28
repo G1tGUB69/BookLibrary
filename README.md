@@ -13,6 +13,8 @@ publishers, editions, tags, mindmaps and a duplicate finder. It runs on your PC 
 - **Finds the ISBN** inside the file (EPUB and MOBI details, the first and last pages of a PDF) or in its name,
   then looks it up online. Without an ISBN, it searches by title and author.
 - **Fills in the details**: title, author, publisher, publishing date, edition, language, description.
+- **Small flags** show each book's language on the covers, in the list, on the book page and in the language filter
+  (the British flag stands for English). No flag means the language is unknown.
 - **Covers** come from the book itself; if there is none, or it is only a plain title page, from Open Library.
 - **Tags** come from library catalogues, the title, the file's keywords and your folder names. French and English
   subjects are merged ("jeux vidéo" and "computer games" become `video games`).

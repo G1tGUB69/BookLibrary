@@ -3,7 +3,24 @@ const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
 const fold = s => String(s ?? "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const STATUS = {isbn: "ISBN confirmed", title: "Matched by title", check: "To check", none: "Not identified", manual: "Set by you", new: "Not looked up yet"};
-const LANGS = {en: "English", fr: "French", es: "Spanish", de: "German", it: "Italian", pt: "Portuguese", ja: "Japanese"};
+const LANGS = {en: "English", fr: "French", es: "Spanish", de: "German", it: "Italian", pt: "Portuguese", ja: "Japanese", nl: "Dutch", ru: "Russian", pl: "Polish", zh: "Chinese"};
+/* Small drawn flags: Windows does not show flag emoji. */
+const bar = (x, y, w, h, c) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${c}"/>`;
+const columns = (...c) => c.map((x, i) => bar(i * 18 / c.length, 0, 18 / c.length, 12, x)).join("");
+const rows = (...c) => c.map((x, i) => bar(0, i * 12 / c.length, 18, 12 / c.length, x)).join("");
+const FLAGS = {
+  en: bar(0, 0, 18, 12, "#012169") + '<path d="M0 0l18 12M18 0L0 12" stroke="#fff" stroke-width="2.6"/><path d="M0 0l18 12M18 0L0 12" stroke="#c8102e" stroke-width="1"/><path d="M9 0v12M0 6h18" stroke="#fff" stroke-width="4"/><path d="M9 0v12M0 6h18" stroke="#c8102e" stroke-width="2.2"/>',
+  fr: columns("#0055a4", "#fff", "#ef4135"), it: columns("#009246", "#fff", "#ce2b37"), de: rows("#000", "#d00", "#ffce00"),
+  nl: rows("#ae1c28", "#fff", "#21468b"), ru: rows("#fff", "#0039a6", "#d52b1e"), pl: rows("#fff", "#dc143c"),
+  es: bar(0, 0, 18, 12, "#c60b1e") + bar(0, 3, 18, 6, "#ffc400"), pt: bar(0, 0, 18, 12, "#f00") + bar(0, 0, 7.2, 12, "#060") + '<circle cx="7.2" cy="6" r="2.4" fill="#ff0"/>',
+  ja: bar(0, 0, 18, 12, "#fff") + '<circle cx="9" cy="6" r="3.6" fill="#bc002d"/>',
+  zh: bar(0, 0, 18, 12, "#de2910") + '<path d="M3.5 1.5l.9 2.7-2.3-1.7h2.8L2.6 4.2z" fill="#ffde00"/>'};
+/* named: say the language to screen readers and on hover; leave it off when its name is written beside the flag. */
+function flag(code, named) {
+  if (!FLAGS[code]) return "";
+  return `<svg class="flag" viewBox="0 0 18 12" ${named ? `role="img" aria-label="${LANGS[code]}"` : 'aria-hidden="true"'}>${named ? `<title>${LANGS[code]}</title>` : ""}${FLAGS[code]}</svg>`;
+}
+const langCode = name => Object.keys(LANGS).find(c => LANGS[c] === name);
 function editionName(e) {   // "3e éd. mise à jour" and "3rd ed." are both the 3rd edition
   const n = /\b(\d{1,2})(?!\d)/.exec(e)?.[1], k = +n % 10, teen = +n > 10 && +n < 14;
   return n ? `${+n}${!teen && ["", "st", "nd", "rd"][k] || "th"} edition` : e;
@@ -79,7 +96,7 @@ function renderFilters() {
     h += `<details data-k="${k}" ${state.open.has(k) ? "open" : ""}><summary>${name}${set.size ? ` <b>(${set.size})</b>` : ""}</summary>`;
     if (n.size > 12 || find) h += `<input type="search" data-find="${k}" value="${esc(state.find[k] || "")}" placeholder="Find ${name.toLowerCase()}" aria-label="Find ${name.toLowerCase()}">`;
     if (k === "tags") h += `<label class="any"><input type="checkbox" id="any" ${state.any ? "checked" : ""}> Match any selected tag</label>`;
-    h += `<ul class="facet" data-k="${k}">` + list.slice(0, 80).map(([v, c]) => `<li><label><input type="checkbox" data-f="${k}" value="${esc(v)}" ${set.has(v) ? "checked" : ""}><span>${esc(k === "ext" ? v.toUpperCase() : v)}</span><small>${c}</small></label></li>`).join("") + "</ul></details>";
+    h += `<ul class="facet" data-k="${k}">` + list.slice(0, 80).map(([v, c]) => `<li><label><input type="checkbox" data-f="${k}" value="${esc(v)}" ${set.has(v) ? "checked" : ""}><span>${k === "language" ? flag(langCode(v)) : ""}${esc(k === "ext" ? v.toUpperCase() : v)}</span><small>${c}</small></label></li>`).join("") + "</ul></details>";
     if (k === "tags") h += `<details data-k="years" ${state.open.has("years") || state.from || state.to ? "open" : ""}><summary>Published</summary><div class="years"><input type="number" id="from" placeholder="From" value="${esc(state.from)}" aria-label="From year"> to <input type="number" id="to" placeholder="To" value="${esc(state.to)}" aria-label="To year"></div></details>`;
   }
   box.innerHTML = h; box.scrollTop = top;
@@ -89,7 +106,7 @@ function renderFilters() {
 function renderChips() {
   const c = [];
   if (only) c.push(`<button class="chip" data-chip="only">${esc(only.label)} ✕</button>`);
-  for (const [k] of FACETS) for (const v of state.f[k]) c.push(`<button class="chip" data-chip="${k}" data-v="${esc(v)}">${esc(k === "tags" ? "#" + v : v)} ✕</button>`);
+  for (const [k] of FACETS) for (const v of state.f[k]) c.push(`<button class="chip" data-chip="${k}" data-v="${esc(v)}">${k === "language" ? flag(langCode(v)) : ""}${esc(k === "tags" ? "#" + v : v)} ✕</button>`);
   if (state.from || state.to) c.push(`<button class="chip" data-chip="years">${esc(state.from || "…")}–${esc(state.to || "…")} ✕</button>`);
   if (c.length > 1) c.push('<button class="link" data-chip="all">Clear all</button>');
   $("#chips").innerHTML = c.join("");
@@ -109,8 +126,8 @@ function more() {
   if (limit >= shown.length || state.view === "map" || state.view === "dupes") return;
   const part = shown.slice(limit, limit += 150);
   const html = state.view === "grid"
-    ? part.map(b => `<button class="card" data-id="${b.id}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
-    : part.map(b => `<tr data-id="${b.id}"><td><button>${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
+    ? part.map(b => `<button class="card" data-id="${b.id}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${flag(b.language, true)}${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
+    : part.map(b => `<tr data-id="${b.id}"><td><button>${flag(b.language, true)}${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
   $("#view .grid, #view tbody").insertAdjacentHTML("beforeend", html);
 }
 $("#view").addEventListener("scroll", e => { const v = e.target; if (v.scrollTop + v.clientHeight * 2 > v.scrollHeight) more(); });
@@ -145,7 +162,7 @@ const openBook = guard(async id => {
     <span class="badge ${b.status}">${STATUS[b.status]}</span>
     <dl>${b.authors.length ? `<dt>Author</dt><dd>${b.authors.map(a => `<button class="link" data-go="authors" data-v="${esc(a)}">${esc(a)}</button>`).join(", ")}</dd>` : ""}
     ${field("Publisher", "publisher", b.publisher)}${field("Published", "", b.date || b.year)}${field("Edition", "", b.edition)}${field("ISBN", "", b.isbn)}
-    ${field("Language", "", LANGS[b.language] || b.language)}${field("Pages", "", b.pages)}${field("Subject", "", b.cats.join(", "))}${field("Source", "", b.source)}</dl>
+    ${b.language ? `<dt>Language</dt><dd>${flag(b.language)}${esc(LANGS[b.language] || b.language)}</dd>` : ""}${field("Pages", "", b.pages)}${field("Subject", "", b.cats.join(", "))}${field("Source", "", b.source)}</dl>
     <div class="tags">${b.tags.map(t => `<button class="chip" data-go="tags" data-v="${esc(t)}">#${esc(t)}</button>`).join("")}</div></div></div>
     ${b.status === "title" ? '<p class="sub">Found by title and author: your file may be a different edition from the one described here.</p>' : ""}
     ${s ? `<div class="note">The ISBN in this file (${esc(s.isbn)}) belongs to “${esc(s.title)}”${s.authors.length ? " by " + esc(s.authors.join(", ")) : ""}. <button data-act="accept">Yes, that is this book</button></div>` : ""}
