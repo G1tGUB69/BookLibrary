@@ -12,7 +12,7 @@ import zipfile
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from blib import duplicates, extract, isbn, library, names, online, server, tags  # noqa: E402
+from blib import backup, duplicates, extract, isbn, library, names, online, server, tags  # noqa: E402
 
 
 def setUpModule():
@@ -223,6 +223,36 @@ class Lib(unittest.TestCase):
         with mock.patch.object(online, "identify", side_effect=online.Offline("down")), mock.patch.object(online, "prefetch"):
             self.assertTrue(self.lib.look_up())
         self.assertEqual(self.lib.books()[0]["stage"], 1)
+
+    def test_save_and_restore(self):
+        lib = self.lib
+        lib.scan(self.root)
+        lib.read_files(1)
+        book = lib.books()[0]["id"]
+        lib.edit(book, {"title": 'Yoga: "un" / deux'})
+        lib.settings["google_key"] = "SECRET"
+        saved = os.path.join(self.tmp, "saved.zip")
+        backup.save(lib, saved)
+        with zipfile.ZipFile(saved) as z:
+            self.assertIn(f"images/Yoga un deux [{book}].jpg", z.namelist())
+            self.assertNotIn("SECRET", z.read("settings.json").decode())
+        with open(lib._cover(book), "rb") as f:
+            picture = f.read()
+        lib.edit(book, {"title": "Changed"})
+        os.remove(lib._cover(book))
+        for bad in (b"not a zip", b""):                      # a wrong file changes nothing
+            p = os.path.join(self.tmp, "bad.zip")
+            with open(p, "wb") as f:
+                f.write(bad)
+            self.assertRaises(ValueError, backup.restore, lib, p)
+        self.assertEqual(lib.books()[0]["title"], "Changed")
+        before = backup.restore(lib, saved)
+        self.assertEqual(lib.books()[0]["title"], 'Yoga: "un" / deux')
+        with open(lib._cover(book), "rb") as f:
+            self.assertEqual(f.read(), picture)
+        backup.restore(lib, before)
+        self.assertEqual(lib.books()[0]["title"], "Changed")
+        self.assertEqual([f for f in os.listdir(lib.dir) if f.startswith("tmp")], [])
 
     def test_damaged_file(self):
         p = os.path.join(self.root, "bad.pdf")

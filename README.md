@@ -21,6 +21,7 @@ publishers, editions, tags, mindmaps and a duplicate finder. It runs on your PC 
 - **Mindmaps** from any subject, author or publisher.
 - **Duplicates**: find copies of the same book and delete the ones you choose.
 - **Corrections**: pick the right book from online results, or edit any detail. Your edits are kept.
+- **Save and restore**: keep the whole library and its covers in one ZIP file, or save a single cover.
 - **Export** the list to CSV (opens in Excel).
 
 ### Search by tags
@@ -60,6 +61,22 @@ and the same book in other formats.
   NAS has that turned on. The result tells you which happened.
 
 Deleting ticked duplicates is the only thing that changes your book folders. Everything else only reads them.
+
+### Save and restore
+
+![Save and restore menu](docs/screenshots/menu.jpg)
+
+**Menu > Save library & images (ZIP)** downloads one file with:
+
+- `images/`: every cover, named after its book;
+- `books.csv`: the list, which opens in Excel;
+- `library.db` and `settings.json`: what the app needs to restore the library (your Google key is left out).
+
+**Menu > Restore a saved library** puts the list, your edits and the covers back, on this PC or another one. Stop any
+running scan first. The library you had before is saved in `data\backups` each time. Folder settings are not restored; set them
+in **Menu > Settings**. Your book files are neither included in the ZIP nor changed.
+
+**Save cover** on a book's page downloads that cover alone.
 
 ## Install and run
 
@@ -123,6 +140,7 @@ blib/isbn.py         finds and checks ISBNs
 blib/online.py       Open Library, BnF and Google Books, and choosing the right match
 blib/tags.py         subjects and tags (with topics.json)
 blib/duplicates.py   finds and deletes duplicates
+blib/backup.py       saves and restores the library
 blib/server.py       local web server
 web/                 the interface
 tests/               unit tests

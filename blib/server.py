@@ -3,12 +3,16 @@ import json
 import mimetypes
 import os
 import re
+import shutil
 import subprocess
+import tempfile
 import threading
+import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-from . import __version__, online
+from . import __version__, backup, online
+from .library import BOOK_EXT
 
 WEB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web")
 
@@ -31,6 +35,21 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header(k, v)
         self.end_headers()
         self.wfile.write(body)
+
+    def send_file(self, path, name):
+        with open(path, "rb") as f:
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(os.path.getsize(path)))
+            self.send_header("Content-Disposition", f'attachment; filename="{name}"')
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            shutil.copyfileobj(f, self.wfile, 1 << 20)
+
+    def temp(self):
+        fd, path = tempfile.mkstemp(suffix=".zip", dir=self.lib.dir)
+        os.close(fd)
+        return path
 
     def fail(self, code, text):
         self.send({"error": text}, code=code)
@@ -57,6 +76,20 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(lib.duplicates())
         if p == "/api/export.csv":
             return self.send("\ufeff" + lib.csv(), "text/csv; charset=utf-8", Content_Disposition='attachment; filename="books.csv"')
+        if p == "/api/backup.zip":
+            path = self.temp()
+            try:
+                backup.save(lib, path)
+                return self.send_file(path, time.strftime("Book Library %Y-%m-%d.zip"))
+            finally:
+                os.remove(path)
+        if m := re.fullmatch(r"/api/book/(\d+)/cover.jpg", p):
+            b = lib.get(int(m[1]))
+            if not b or not b["cover"] or not os.path.exists(lib._cover(b["id"])):
+                return self.fail(404, "No cover")
+            with open(lib._cover(b["id"]), "rb") as f:
+                name = urllib.parse.quote(re.sub(r" \[\d+\]", "", backup.image_name(b["id"], b["title"])))
+                return self.send(f.read(), "image/jpeg", Content_Disposition=f"attachment; filename*=UTF-8''{name}")
         if m := re.fullmatch(r"/api/book/(\d+)", p):
             b = lib.get(int(m[1]))
             if not b:
@@ -78,6 +111,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         size = int(self.headers.get("Content-Length") or 0)
+        if self.path == "/api/restore":
+            return self.restore(size)
         raw = self.rfile.read(min(size, 2_000_000))
         # The custom header cannot be sent by another website without our consent.
         if not self.local() or self.headers.get("X-Book-Library") != "1":
@@ -88,6 +123,22 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(502, f"The online catalogue did not answer ({e}).")
         except (ValueError, OSError) as e:
             self.fail(400, str(e))
+
+    def restore(self, size):
+        if not self.local() or self.headers.get("X-Book-Library") != "1":
+            self.close_connection = True
+            return self.fail(403, "Local use only")
+        path = self.temp()
+        try:
+            with open(path, "wb") as f:
+                while size > 0 and (chunk := self.rfile.read(min(size, 1 << 20))):
+                    f.write(chunk)
+                    size -= len(chunk)
+            self.send({"before": backup.restore(self.lib, path), "books": len(self.lib.books())})
+        except (ValueError, OSError) as e:
+            self.fail(400, str(e))
+        finally:
+            os.remove(path)
 
     def post(self, p, data):
         lib = self.lib
@@ -120,6 +171,8 @@ class Handler(BaseHTTPRequestHandler):
             path = next((f["path"] for f in lib.files(book) if f["path"] == data.get("path")), None)
             if not path or not os.path.exists(path):
                 raise ValueError("This file cannot be found. Is the drive connected?")
+            if action == "open" and not os.path.isdir(path) and os.path.splitext(path)[1].lower() not in BOOK_EXT:
+                raise ValueError("Only books can be opened from here.")
             if action == "open":
                 os.startfile(path)
             else:

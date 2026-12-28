@@ -152,7 +152,7 @@ const openBook = guard(async id => {
     ${b.error ? `<div class="note">This file could not be fully read: ${esc(b.error)}</div>` : ""}
     ${b.description ? `<h3>Description</h3><div>${esc(b.description)}</div>` : ""}
     <h3>${b.files.length > 1 ? b.files.length + " files" : "File"}</h3>${b.files.map((f, i) => `<div class="file"><code>${esc(f.path)}</code><small>${(f.size / 1048576).toFixed(1)} MB</small><button data-act="open" data-i="${i}">Open</button><button data-act="reveal" data-i="${i}">Show in folder</button></div>`).join("")}
-    <div class="row"><button data-act="find">Find the right book…</button><button data-act="edit">Edit details…</button><button data-act="map">Mindmap of its main tag</button><button class="primary push" data-act="close">Close</button></div></div>`;
+    <div class="row"><button data-act="find">Find the right book…</button><button data-act="edit">Edit details…</button>${b.cover ? `<a class="button" href="/api/book/${id}/cover.jpg" download>Save cover</a>` : ""}<button data-act="map">Mindmap of its main tag</button><button class="primary push" data-act="close">Close</button></div></div>`;
   d.onclick = guard(async e => {
     if (e.target === d) return d.close();
     const go = e.target.closest("[data-go]"), act = e.target.closest("[data-act]")?.dataset.act;
@@ -212,6 +212,23 @@ const settings = guard(async () => {
   d.showModal();
 });
 
+function restoreLibrary() {
+  const d = $("#dialog");
+  d.innerHTML = `<div class="sheet"><h2>Restore a saved library</h2><p>Choose a ZIP made with “Save library & images”. It replaces the list, your edits and the covers shown here. Your book files are not touched.</p>
+    <p class="sub">The present library is saved first, so you can go back to it.</p><form><input type="file" name="file" accept=".zip" required aria-label="Saved library"><div class="row"><button type="button" class="push" data-x>Cancel</button><button class="primary">Replace my library</button></div></form></div>`;
+  $("form", d).onsubmit = guard(async e => {
+    e.preventDefault(); const b = $("button.primary", d); b.disabled = true; b.textContent = "Restoring…";
+    try {
+      const r = await fetch("/api/restore", {method: "POST", headers: {"X-Book-Library": "1"}, body: e.target.file.files[0]}), x = await r.json();
+      if (!r.ok) throw Error(x.error);
+      clear(); mind = null; if (state.view === "map") state.view = "grid"; await load();
+      d.innerHTML = `<div class="sheet"><h2>Library restored</h2><p>${x.books.toLocaleString("en")} ${x.books === 1 ? "book is" : "books are"} back. The library you had before is saved here:</p><div class="dellist"><code>${esc(x.before)}</code></div><div class="row"><button class="primary push" data-x>Close</button></div></div>`;
+    } finally { b.disabled = false; b.textContent = "Replace my library"; }
+  });
+  d.onclick = e => { if (e.target.closest("[data-x]")) d.close(); };
+  d.showModal();
+}
+
 /* ---------- events ---------- */
 function clear() { only = null; sug.hidden = true; state.q = $("#q").value = ""; state.from = state.to = ""; state.centre = ""; for (const k in state.f) state.f[k].clear(); }
 const input = $("#q"), sug = $("#suggest"); let pick = -1, options = [], timer;
@@ -255,6 +272,8 @@ document.addEventListener("click", e => { const on = e.target === moreBtn && men
 menu.onclick = guard(async e => {
   const a = e.target.dataset.do;
   if (a === "settings") settings();
+  if (a === "save") toast("Preparing the ZIP. Your browser will download it in a moment.");
+  if (a === "restore") restoreLibrary();
   if (a === "retry") { await api("scan", {retry: true}); poll(); }
   if (a === "quit") { await api("quit", {}); document.body.innerHTML = '<p class="empty">Book Library is closed. You can close this tab.</p>'; quitting = true; }
 });
