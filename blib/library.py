@@ -479,14 +479,31 @@ class Library:
         return duplicates.groups(rows)
 
     def delete_files(self, paths):
-        if self.thread and self.thread.is_alive():
-            raise ValueError("A scan is running. Stop it or wait for it to finish, then delete.")
+        self._can_delete()
         results = duplicates.delete(self.duplicates(), paths)
         for r in results:
             if r["ok"]:
                 self.run("DELETE FROM files WHERE path=?", r["path"])
         self._categories()
         return results
+
+    def _can_delete(self):
+        # Online lookups do not touch the files, so deleting is fine meanwhile.
+        if self.thread and self.thread.is_alive() and not self.progress["phase"].startswith("Looking"):
+            raise ValueError("Your folders are being read. Wait until that is done or press Stop, then delete.")
+
+    def delete_file(self, book, path):
+        """Delete one file of a book, even its only copy: the interface warns about that first."""
+        self._can_delete()
+        f = next((f for f in self.files(book) if f["path"] == path), None)
+        if not f or f["ext"] not in BOOK_EXT:
+            raise ValueError("This file does not belong to this book, or cannot be deleted from here.")
+        if not os.path.isfile(path):
+            raise ValueError("This file cannot be found. Is the drive connected?")
+        how = duplicates._remove(path)
+        self.run("DELETE FROM files WHERE path=?", path)
+        self._categories()
+        return {"how": how, "left": len(self.files(book))}
 
     # ------------------------------------------------------------- user edits
     def edit(self, book, values):

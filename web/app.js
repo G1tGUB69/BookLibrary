@@ -30,8 +30,29 @@ const FACETS = [
   ["publisher", "Publisher", b => b.publisher ? [b.publisher] : []], ["language", "Language", b => [LANGS[b.language] || b.language || "Unknown"]],
   ["ext", "Format", b => b.ext], ["edition", "Edition", b => b.edition ? [editionName(b.edition)] : []], ["status", "Identification", b => [STATUS[b.status]]],
   ["extra", "Other", b => [b.copies > b.ext.length && "Has duplicate files", !b.cover && "No cover", !b.isbn && "No ISBN"].filter(Boolean)]];
+/* Columns of the list view: key, heading, width in %, text to filter on. */
+const COLUMNS = [["title", "Title", 23, b => b.title + " " + b.subtitle], ["author", "Author", 14, b => b.authors.join(" ")], ["publisher", "Publisher", 13, b => b.publisher],
+  ["year", "Year", 10, b => b.year || ""], ["edition", "Edition", 10, b => b.edition], ["isbn", "ISBN", 12, b => b.isbn], ["format", "Format", 9, b => formatsOf(b).join(", ")], ["status", "Status", 12, b => STATUS[b.status]]];
+function formatsOf(b) { return b.ext.map(x => x.replace(/^\./, "").toUpperCase()); }
+/* "2010", "201" (the 2010s), "2005-2010", "2005-" or "-1990" */
+function yearMatches(year, text) {
+  const m = /^(\d{4})?\s*[-–]\s*(\d{4})?$/.exec(text);
+  if (m && (m[1] || m[2])) return !!year && year >= +(m[1] || 0) && year <= +(m[2] || 9999);
+  return String(year || "").startsWith(text.replace(/\s*[-–].*$/, ""));
+}
+function columnTest() {
+  const tests = COLUMNS.filter(([k]) => state.col[k]?.trim()).map(([k, , , get]) => {
+    const t = fold(state.col[k]).trim();
+    if (k === "year") return b => yearMatches(b.year, t);
+    if (k === "status") return b => fold(get(b)) === t;
+    if (k === "format") return b => formatsOf(b).some(x => fold(x) === t);
+    if (k === "isbn") return b => b.isbn.includes(t.replace(/[\s-]/g, ""));
+    return b => { const have = fold(get(b)); return t.split(/\s+/).every(w => have.includes(w)); };
+  });
+  return b => tests.every(f => f(b));
+}
 let books = [], byId = new Map(), rev = 0, shown = [], limit = 0, mind = null, only = null;
-const state = {view: "grid", sort: "title", q: "", from: "", to: "", any: false, f: Object.fromEntries(FACETS.map(([k]) => [k, new Set()])), find: {}, open: new Set(["cats", "tags"]), by: "cats", centre: ""};
+const state = {view: "grid", sort: "title", q: "", from: "", to: "", any: false, f: Object.fromEntries(FACETS.map(([k]) => [k, new Set()])), find: {}, col: {}, open: new Set(["cats", "tags"]), by: "cats", centre: ""};
 
 async function api(path, body) {
   const r = await fetch("/api/" + path, body === undefined ? {} : {method: "POST", headers: {"X-Book-Library": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -52,9 +73,9 @@ function parseQuery(q) {
   return {tags, words};
 }
 function matcher(skip) {
-  const {tags, words} = parseQuery(state.q), from = +state.from || 0, to = +state.to || 9999;
+  const {tags, words} = parseQuery(state.q), from = +state.from || 0, to = +state.to || 9999, column = columnTest();
   return b => {
-    if (only && !only.ids.has(b.id)) return false;
+    if (only && !only.ids.has(b.id) || !column(b)) return false;
     if (words.some(w => !b._t.includes(w))) return false;
     if (tags.some(t => !b._tags.some(x => x.includes(t)))) return false;
     if ((from || to < 9999) && !(b.year >= from && b.year <= to)) return false;
@@ -108,6 +129,7 @@ function renderChips() {
   if (only) c.push(`<button class="chip" data-chip="only">${esc(only.label)} ✕</button>`);
   for (const [k] of FACETS) for (const v of state.f[k]) c.push(`<button class="chip" data-chip="${k}" data-v="${esc(v)}">${k === "language" ? flag(langCode(v)) : ""}${esc(k === "tags" ? "#" + v : v)} ✕</button>`);
   if (state.from || state.to) c.push(`<button class="chip" data-chip="years">${esc(state.from || "…")}–${esc(state.to || "…")} ✕</button>`);
+  for (const [k, name] of COLUMNS) if (state.col[k]?.trim()) c.push(`<button class="chip" data-chip="col" data-v="${k}">${name}: ${esc(state.col[k])} ✕</button>`);
   if (c.length > 1) c.push('<button class="link" data-chip="all">Clear all</button>');
   $("#chips").innerHTML = c.join("");
 }
@@ -117,9 +139,19 @@ function renderView() {
   v.className = state.view === "map" ? "map" : "";
   if (state.view === "map") return renderMap();
   mind = null;
-  if (!shown.length) { v.innerHTML = `<p class="empty">${books.length ? "No book matches these filters." : "No books yet. Press Scan to read your folders."}</p>`; return; }
+  if (!shown.length && !(books.length && state.view === "list")) { v.innerHTML = `<p class="empty">${books.length ? "No book matches these filters." : "No books yet. Press Scan to read your folders."}</p>`; return; }
   limit = 0; v.scrollTop = 0;
-  v.innerHTML = state.view === "grid" ? '<div class="grid"></div>' : "<table><thead><tr><th>Title<th>Author<th>Publisher<th>Year<th>Edition<th>ISBN<th>Status</tr></thead><tbody></tbody></table>";
+  if (state.view === "grid") v.innerHTML = '<div class="grid"></div>';
+  else {
+    // The table is rebuilt on every change: put the cursor back in the filter being typed in.
+    const at = document.activeElement?.dataset?.col, caret = document.activeElement?.selectionStart;
+    const count = {}; for (const b of books) for (const x of formatsOf(b)) count[x] = (count[x] || 0) + 1;
+    const choices = {status: Object.values(STATUS), format: Object.keys(count).sort((a, b) => count[b] - count[a])};
+    v.innerHTML = `<table><thead><tr>${COLUMNS.map(([k, name, w]) => `<th style="width:${w}%">${name}${choices[k]
+      ? `<select data-col="${k}" aria-label="Filter by ${name.toLowerCase()}"><option value="">All</option>${choices[k].map(s => `<option ${state.col[k] === s ? "selected" : ""}>${s}</option>`).join("")}</select>`
+      : `<input type="search" data-col="${k}" value="${esc(state.col[k] || "")}" placeholder="Filter" ${k === "year" ? 'title="2010, 2005-2010, 2005- or -1990"' : ""} autocomplete="off" spellcheck="false" aria-label="Filter by ${name === "ISBN" ? name : name.toLowerCase()}">`}</th>`).join("")}</tr></thead><tbody></tbody></table>${shown.length ? "" : '<p class="empty">No book matches these filters.</p>'}`;
+    if (at) { const i = $(`#view [data-col="${at}"]`); i.focus({preventScroll: true}); if (caret != null) i.setSelectionRange(caret, caret); }
+  }
   more();
 }
 function more() {
@@ -127,7 +159,7 @@ function more() {
   const part = shown.slice(limit, limit += 150);
   const html = state.view === "grid"
     ? part.map(b => `<button class="card" data-id="${b.id}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${flag(b.language, true)}${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
-    : part.map(b => `<tr data-id="${b.id}"><td><button>${flag(b.language, true)}${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
+    : part.map(b => `<tr data-id="${b.id}"><td><button>${flag(b.language, true)}${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td>${esc(formatsOf(b).join(", "))}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
   $("#view .grid, #view tbody").insertAdjacentHTML("beforeend", html);
 }
 $("#view").addEventListener("scroll", e => { const v = e.target; if (v.scrollTop + v.clientHeight * 2 > v.scrollHeight) more(); });
@@ -168,7 +200,7 @@ const openBook = guard(async id => {
     ${s ? `<div class="note">The ISBN in this file (${esc(s.isbn)}) belongs to “${esc(s.title)}”${s.authors.length ? " by " + esc(s.authors.join(", ")) : ""}. <button data-act="accept">Yes, that is this book</button></div>` : ""}
     ${b.error ? `<div class="note">This file could not be fully read: ${esc(b.error)}</div>` : ""}
     ${b.description ? `<h3>Description</h3><div>${esc(b.description)}</div>` : ""}
-    <h3>${b.files.length > 1 ? b.files.length + " files" : "File"}</h3>${b.files.map((f, i) => `<div class="file"><code>${esc(f.path)}</code><small>${(f.size / 1048576).toFixed(1)} MB</small><button data-act="open" data-i="${i}">Open</button><button data-act="reveal" data-i="${i}">Show in folder</button></div>`).join("")}
+    <h3>${b.files.length > 1 ? b.files.length + " files" : "File"}</h3>${b.files.map((f, i) => `<div class="file"><code>${esc(f.path)}</code><small>${(f.size / 1048576).toFixed(1)} MB</small><button data-act="open" data-i="${i}">Open</button><button data-act="reveal" data-i="${i}">Show in folder</button>${FOLDERS.has(f.ext) ? "" : `<button data-act="delete" data-i="${i}" aria-label="Delete ${esc(f.path)}">Delete…</button>`}</div>`).join("")}
     <div class="row"><button data-act="find">Find the right book…</button><button data-act="edit">Edit details…</button>${b.cover ? `<a class="button" href="/api/book/${id}/cover.jpg" download>Save cover</a>` : ""}<button data-act="map">Mindmap of its main tag</button><button class="primary push" data-act="close">Close</button></div></div>`;
   d.onclick = guard(async e => {
     if (e.target === d) return d.close();
@@ -177,6 +209,7 @@ const openBook = guard(async id => {
     if (act === "close") d.close();
     if (act === "open" || act === "reveal") await api(`book/${id}/${act}`, {path: b.files[e.target.dataset.i].path});
     if (act === "accept") { await api(`book/${id}/apply`, s); await load(); openBook(id); }
+    if (act === "delete") deleteFile(b, b.files[e.target.dataset.i]);
     if (act === "find") findBook(b);
     if (act === "edit") editBook(b);
     if (act === "map" && b.tags.length) { d.close(); clear(); state.view = "map"; state.by = "tags"; state.centre = b.tags[0]; render(); }
@@ -184,6 +217,25 @@ const openBook = guard(async id => {
   if (!d.open) d.showModal();
   d.scrollTop = 0;
 });
+const FOLDERS = new Set([".images", ".audio"]);   // whole folders are never deleted from here
+function deleteFile(b, f) {
+  const d = $("#dialog"), last = b.files.length === 1;
+  d.innerHTML = `<div class="sheet"><h2>Delete this file?</h2><div class="dellist"><code>${esc(f.path)}</code></div>
+    <div class="note">${last ? `<strong>This is the only file of “${esc(b.title)}”.</strong> The book will disappear from your library.` : `${b.files.length - 1} other ${b.files.length === 2 ? "file" : "files"} of this book will stay.`}</div>
+    <p class="sub">On this PC's own disks, it goes to the Recycle Bin. On a NAS, it goes to the #recycle folder only if that is turned on; otherwise it is gone for good.</p>
+    <div class="row"><button class="push" data-x>Cancel</button><button class="danger" data-go>${last ? "Delete the only copy" : "Delete file"}</button></div></div>`;
+  d.onclick = guard(async e => {
+    if (e.target.closest("[data-x]")) return d.close();
+    const go = e.target.closest("[data-go]"); if (!go) return;
+    go.disabled = true; go.textContent = "Deleting…";
+    let r; try { r = await api(`book/${b.id}/delete`, {path: f.path}); } finally { d.close(); }
+    toast(r.how === "bin" ? "File deleted. It can be restored from the recycle bin." : "File permanently deleted (no recycle bin copy was found).");
+    if (!r.left) $("#book").close();
+    await load(); if (state.view === "dupes") showDuplicates();
+    if (r.left) openBook(b.id);
+  });
+  d.showModal(); $("[data-x]", d).focus();
+}
 function findBook(b) {
   const d = $("#dialog"); let found = [];
   d.innerHTML = `<div class="sheet"><h2>Find the right book</h2><p class="sub">Type an ISBN, or words from the title and author. Picking a result replaces this book's details.</p>
@@ -247,7 +299,7 @@ function restoreLibrary() {
 }
 
 /* ---------- events ---------- */
-function clear() { only = null; sug.hidden = true; state.q = $("#q").value = ""; state.from = state.to = ""; state.centre = ""; for (const k in state.f) state.f[k].clear(); }
+function clear() { only = null; sug.hidden = true; state.q = $("#q").value = ""; state.from = state.to = ""; state.centre = ""; state.col = {}; for (const k in state.f) state.f[k].clear(); }
 const input = $("#q"), sug = $("#suggest"); let pick = -1, options = [], timer;
 function suggest() {
   const m = input.value.match(/(?:#|tag:)"?([^"#]*)$/i) || input.value.match(/(\S{2,})$/), t = m && fold(m[1]).trim(), hash = m && /^(#|tag:)/i.test(m[0]);
@@ -278,10 +330,16 @@ F.addEventListener("change", e => {
   if (t.id === "from" || t.id === "to") { state[t.id] = t.value; render(); }
 });
 F.addEventListener("input", e => { const k = e.target.dataset.find; if (k) { state.find[k] = e.target.value; renderFilters(); } });
-$("#chips").onclick = e => { const c = e.target.dataset; if (!c.chip) return; if (c.chip === "all") clear(); else if (c.chip === "only") only = null; else if (c.chip === "years") state.from = state.to = ""; else state.f[c.chip].delete(c.v); render(); };
+$("#chips").onclick = e => { const c = e.target.dataset; if (!c.chip) return; if (c.chip === "all") clear(); else if (c.chip === "only") only = null; else if (c.chip === "years") state.from = state.to = ""; else if (c.chip === "col") delete state.col[c.v]; else state.f[c.chip].delete(c.v); render(); };
 $("#view").addEventListener("click", e => {
   const c = e.target.closest("[data-id]"); if (c) return openBook(+c.dataset.id);
   const m = e.target.dataset?.m; if (m) ({in: () => mind.zoom(1.3), out: () => mind.zoom(1 / 1.3), fit: () => mind.fit(), svg: () => mind.exportSVG()})[m]();
+});
+let colTimer;
+$("#view").addEventListener("input", e => {
+  const k = e.target.dataset.col; if (!k) return;
+  state.col[k] = e.target.value;
+  clearTimeout(colTimer); colTimer = setTimeout(render, e.target.tagName === "SELECT" ? 0 : 200);
 });
 $("#view").addEventListener("change", e => { if (e.target.id === "centre") { state.centre = e.target.value; drawMap(); } if (e.target.id === "by") { state.by = e.target.value; drawMap(); } });
 const menu = $("#menu"), moreBtn = $("#more");

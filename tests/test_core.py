@@ -217,6 +217,22 @@ class Lib(unittest.TestCase):
         self.assertTrue(lib.scan(self.root))
         self.assertEqual(len(lib.books()), 1)
 
+    def test_delete_one_file(self):
+        lib = self.lib
+        lib.scan(self.root)
+        book = lib.books()[0]["id"]
+        a, b = (f["path"] for f in lib.files(book))
+        self.assertRaises(ValueError, lib.delete_file, book, r"C:\Windows\notepad.exe")
+        with mock.patch.object(duplicates, "_remove", side_effect=lambda p: os.remove(p) or "gone"):
+            self.assertEqual(lib.delete_file(book, a), {"how": "gone", "left": 1})
+            self.assertTrue(os.path.exists(b))
+            with mock.patch.object(lib, "thread", mock.Mock(is_alive=lambda: True)):
+                lib.progress["phase"] = "Listing files"
+                self.assertRaises(ValueError, lib.delete_file, book, b)
+                lib.progress["phase"] = "Looking books up online"
+                self.assertEqual(lib.delete_file(book, b)["left"], 0)
+        self.assertEqual(lib.books(), [])
+
     def test_offline_is_retried(self):
         self.lib.scan(self.root)
         self.lib.read_files(1)

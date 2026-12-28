@@ -26,6 +26,15 @@ publishers, editions, tags, mindmaps and a duplicate finder. It runs on your PC 
 - **Save and restore**: keep the whole library and its covers in one ZIP file, or save a single cover.
 - **Export** the list to CSV (opens in Excel).
 
+### List
+
+![List with column filters](docs/screenshots/list.jpg)
+
+Each column has its own filter box: title, author, publisher, year, edition, ISBN, format (PDF, EPUB, MOBI…) and status. They work together, ignore
+accents and capitals, and accept several words in any order. For the year, type `2010`, a range such as `2005-2010`,
+`2005-` (from 2005) or `-1990` (up to 1990). The filters stay on when you switch to covers or the mindmap; click a filter's
+✕ above the books to remove it.
+
 ### Search by tags
 
 Type `#` in the search box to pick a tag. Pick several to narrow down, or tick **Match any selected tag** to widen.
@@ -43,9 +52,12 @@ filters and can be saved as an SVG picture.
 
 ### Book page
 
-Open the file, show it in its folder, or jump to other books by the same author, publisher or tag.
+Open a file, show it in its folder, delete it, or jump to other books by the same author, publisher or tag.
 
 ![Book page](docs/screenshots/book.jpg)
+
+**Delete…** next to a file removes that file after you confirm. If it is the book's only copy, the question says so.
+Folders of pictures or audio cannot be deleted from here.
 
 ### Duplicates
 
@@ -65,7 +77,7 @@ and the same book in other formats.
 - On the PC's own disks, files go to the Recycle Bin. On a NAS, they go to its `#recycle` folder only if the
   NAS has that turned on. The result tells you which happened.
 
-Deleting ticked duplicates is the only thing that changes your book folders. Everything else only reads them.
+Deleting, here or on a book's page, is the only thing that changes your book folders. Everything else only reads them.
 
 ### Save and restore
 

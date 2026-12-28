@@ -1,6 +1,6 @@
 """Find copies of the same book, and delete the ones the user ticked.
 
-This is the only module that changes anything in the book folders.
+This is the only module that changes anything in the book folders; the details page deletes through it too.
 """
 import ctypes
 import hashlib

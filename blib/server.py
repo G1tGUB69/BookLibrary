@@ -158,7 +158,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(online.candidates(str(data.get("q", ""))[:200], lib.settings["google_key"]))
         if p == "/api/delete":
             return self.send(lib.delete_files(list(data.get("paths") or [])))
-        m = re.fullmatch(r"/api/book/(\d+)/(edit|apply|open|reveal)", p)
+        m = re.fullmatch(r"/api/book/(\d+)/(edit|apply|open|reveal|delete)", p)
         if not m or not lib.get(int(m[1])):
             return self.fail(404, "Not found")
         book, action = int(m[1]), m[2]
@@ -166,6 +166,8 @@ class Handler(BaseHTTPRequestHandler):
             lib.edit(book, data)
         elif action == "apply":
             lib.apply(book, data)
+        elif action == "delete":
+            return self.send(lib.delete_file(book, data.get("path")))
         else:
             # Only files the scanner recorded for this book can be opened.
             path = next((f["path"] for f in lib.files(book) if f["path"] == data.get("path")), None)
