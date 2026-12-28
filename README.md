@@ -26,6 +26,13 @@ publishers, editions, tags, mindmaps and a duplicate finder. It runs on your PC 
 - **Save and restore**: keep the whole library and its covers in one ZIP file, or save a single cover.
 - **Export** the list to CSV (opens in Excel).
 
+### Covers
+
+![Small covers](docs/screenshots/small-covers.jpg)
+
+The **Size** slider makes the covers smaller, to see more books at once, or bigger. The smallest sizes show only the
+pictures; point at one to see its title and author. The size is remembered.
+
 ### List
 
 ![List with column filters](docs/screenshots/list.jpg)

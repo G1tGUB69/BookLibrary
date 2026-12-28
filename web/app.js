@@ -101,8 +101,9 @@ function render() {
   $("#count").textContent = `${shown.length.toLocaleString("en")} ${shown.length === 1 ? "book" : "books"}`;
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === state.view));
   $(".sort").hidden = state.view === "map" || state.view === "dupes";
+  $(".size").hidden = state.view !== "grid";
   $("#filters").hidden = state.view === "dupes";
-  if (state.view === "dupes") { $("#chips").innerHTML = ""; $("#count").textContent = "Duplicates"; $("#view").className = ""; mind = null; return showDuplicates(); }
+  if (state.view === "dupes") { $("#chips").innerHTML = ""; $("#count").textContent = "Duplicates"; $("#view").classList.remove("map"); mind = null; return showDuplicates(); }
   renderFilters(); renderChips(); renderView();
 }
 function renderFilters() {
@@ -140,7 +141,7 @@ function coverHTML(b) { return b.cover ? `<div class="cover"><img loading="lazy"
 function renderView() {
   const v = $("#view");
   if (state.view !== "list") closeList();
-  v.className = state.view === "map" ? "map" : "";
+  v.classList.toggle("map", state.view === "map");
   if (state.view === "map") return renderMap();
   mind = null;
   if (!shown.length && !(books.length && state.view === "list")) { v.innerHTML = `<p class="empty">${books.length ? "No book matches these filters." : "No books yet. Press Scan to read your folders."}</p>`; return; }
@@ -157,13 +158,15 @@ function renderView() {
     if (at) { const i = $(`#view [data-col="${at}"]`); i.focus({preventScroll: true}); if (caret != null) i.setSelectionRange(caret, caret); }
     placeList();
   }
-  more();
+  fill();
 }
+/* Small covers or a tall window need more than one batch before there is anything to scroll. */
+function fill() { const v = $("#view"); do more(); while (limit < shown.length && v.scrollHeight < v.clientHeight * 2); }
 function more() {
   if (limit >= shown.length || state.view === "map" || state.view === "dupes") return;
   const part = shown.slice(limit, limit += 150);
   const html = state.view === "grid"
-    ? part.map(b => `<button class="card" data-id="${b.id}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${flag(b.language, true)}${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
+    ? part.map(b => `<button class="card" data-id="${b.id}" title="${esc([b.title, b.authors[0]].filter(Boolean).join(" – "))}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${flag(b.language, true)}${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
     : part.map(b => `<tr data-id="${b.id}"><td><button>${flag(b.language, true)}${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td>${esc(formatsOf(b).join(", "))}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
   $("#view .grid, #view tbody").insertAdjacentHTML("beforeend", html);
 }
@@ -370,6 +373,16 @@ input.onkeydown = e => {
 input.onblur = () => setTimeout(() => sug.hidden = true, 150);
 sug.onmousedown = e => { const l = e.target.closest("li"); if (l) { e.preventDefault(); clearTimeout(timer); choose(+l.dataset.i); } };
 document.querySelectorAll("[data-view]").forEach(b => b.onclick = () => { state.view = b.dataset.view; render(); });
+/* Cover size: remembered on this PC. The smallest sizes show pictures only. */
+function coverSize(px) {
+  const v = $("#view"), at = v.scrollTop / v.scrollHeight;
+  v.style.setProperty("--card", px + "px"); v.classList.toggle("small", px < 110);
+  $("#size").value = px; $("#size").setAttribute("aria-valuetext", px + " pixels wide");
+  if (state.view === "grid" && limit) { if (v.scrollHeight < v.clientHeight * 2) fill(); v.scrollTop = at * v.scrollHeight; }
+}
+$("#size").oninput = e => { coverSize(+e.target.value); try { localStorage.coverSize = e.target.value; } catch { /* storage is off */ } };
+{ let px = 150; try { px = +localStorage.coverSize || px; } catch { /* storage is off */ } coverSize(Math.max(60, Math.min(260, px))); }
+addEventListener("resize", () => { if (state.view === "grid" && limit) coverSize(+$("#size").value); });
 $("#sort").onchange = e => { state.sort = e.target.value; render(); };
 const F = $("#filters");
 F.addEventListener("toggle", e => { const k = e.target.dataset.k; if (k) e.target.open ? state.open.add(k) : state.open.delete(k); }, true);
