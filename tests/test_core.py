@@ -217,6 +217,20 @@ class Lib(unittest.TestCase):
         self.assertTrue(lib.scan(self.root))
         self.assertEqual(len(lib.books()), 1)
 
+    def test_own_tags_and_subjects_stay(self):
+        lib = self.lib
+        lib.scan(self.root)
+        book = lib.books()[0]["id"]
+        lib.edit(book, {"cats": ["Game design", "My shelf"], "tags": ["boss fights"]})
+        lib._categories()
+        lib.update(book, stage=2)
+        lib.retag()
+        lib.apply(book, {"title": "Another record", "subjects": ["Cooking"]})
+        lib.scan(self.root)
+        b = lib.get(book)
+        self.assertEqual((b["title"], b["cats"], b["tags"]), ("Another record", ["Game design", "My shelf"], ["boss fights"]))
+        self.assertRaises(ValueError, lib.edit, book, {"cats": []})
+
     def test_delete_one_file(self):
         lib = self.lib
         lib.scan(self.root)

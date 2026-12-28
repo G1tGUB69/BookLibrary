@@ -15,7 +15,8 @@ BOOK_EXT = {".epub", ".pdf", ".mobi", ".azw3", ".azw", ".djvu", ".cbr", ".cbz", 
 PREFER = [".epub", ".pdf", ".azw3", ".mobi", ".azw", ".cbz", ".cbr", ".images", ".docx"]
 SKIP_DIRS = {"#recycle", "@eadir", "$recycle.bin", "system volume information"}
 DEFAULTS = {"folders": [r"\\gub_nas\2_BOOKS"], "google_key": "", "scan_on_start": True}
-EDITABLE = ("title", "subtitle", "authors", "publisher", "date", "year", "edition", "isbn", "language", "description", "tags")
+EDITABLE = ("title", "subtitle", "authors", "publisher", "date", "year", "edition", "isbn", "language", "description", "tags", "cats")
+PERSONAL = {"tags", "cats"}     # the user's own filing: kept even when another catalogue record is chosen
 _JSON = ("authors", "tags", "cats", "locked")
 MIN_PICTURES, MIN_TRACKS = 20, 5
 
@@ -267,8 +268,9 @@ class Library:
         for r in self.q("SELECT book,path,root FROM files"):
             paths.setdefault(r["book"], []).append(os.path.relpath(r["path"], r["root"]))
         with self.lock:
+            edited = {r["id"] for r in self.q("SELECT id,locked FROM books") if "cats" in json.loads(r["locked"])}
             self.db.executemany("UPDATE books SET cats=? WHERE id=?",
-                                [(json.dumps(tags.categories(p), ensure_ascii=False), b) for b, p in paths.items()])
+                                [(json.dumps(tags.categories(p), ensure_ascii=False), b) for b, p in paths.items() if b not in edited])
             self.db.commit()
 
     def retag(self):
@@ -465,6 +467,8 @@ class Library:
                 other = self.get(r["id"])
                 a, c = b["info"]["name"]["title"], other["info"].get("name", {}).get("title", "")
                 if min(names.coverage(a, c), names.coverage(c, a)) >= 0.5:
+                    for k in PERSONAL & set(b["locked"]):      # keep what the user added to this copy
+                        self.edit(r["id"], {k: list(dict.fromkeys(other[k] + b[k]))})
                     self.run("UPDATE files SET book=? WHERE book=?", r["id"], book)
                     self.run("DELETE FROM books WHERE id=?", book)
                     self._categories()
@@ -510,20 +514,22 @@ class Library:
         b = self.get(book)
         new = {k: v for k, v in values.items() if k in EDITABLE and v != b[k]}
         for k, v in new.items():
-            want = list if k in ("authors", "tags") else (int, type(None)) if k == "year" else str
+            want = list if k in ("authors", "tags", "cats") else (int, type(None)) if k == "year" else str
             if not isinstance(v, want) or (want is list and not all(isinstance(x, str) for x in v)):
                 raise ValueError(f"Bad value for {k}")
+            if k == "cats" and not v:
+                raise ValueError("A book needs at least one subject.")
         if new:
             self.update(book, **new, locked=sorted(set(b["locked"]) | set(new)))
 
     def apply(self, book, rec):
-        """The user picked the right catalogue record: it replaces everything, earlier edits included."""
+        """The user picked the right catalogue record: it replaces everything but the user's own tags and subjects."""
         clean = online._record()
         for k, v in clean.items():
-            if isinstance(rec.get(k), type(v)) or (k == "year" and isinstance(rec.get(k), int)):
+            if k in rec and (isinstance(rec[k], type(v)) or (k == "year" and isinstance(rec[k], int))):
                 clean[k] = rec[k]
         b = self.get(book)
-        self.update(book, locked=[])
+        self.update(book, locked=sorted(PERSONAL & set(b["locked"])))
         self._fill(book, b["info"], clean, "manual", 2)
         white = b["info"].get("white")
         if clean["cover"] and (white is None or white > 0.6):

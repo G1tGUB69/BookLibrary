@@ -60,6 +60,13 @@ Open a file, show it in its folder, delete it, or jump to other books by the sam
 
 ![Book page](docs/screenshots/book.jpg)
 
+Go to the **previous or next book** with the arrows beside the page or the left and right arrow keys. They follow the list
+as you filtered and sorted it, and go round from the last book to the first.
+
+**Subjects and tags** can be added and removed right there: type one and press Enter (use `;` between several), or click ×
+to remove one. Names already in your library are suggested. Your changes stay after a new scan, and after choosing another
+record with **Find the right book**.
+
 **Delete…** next to a file removes that file after you confirm. If it is the book's only copy, the question says so.
 Folders of pictures or audio cannot be deleted from here.
 

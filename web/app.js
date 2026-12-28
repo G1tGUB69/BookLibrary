@@ -64,7 +64,7 @@ async function api(path, body) {
   return d;
 }
 let toastTimer;
-function toast(text) { const t = $("#toast"); t.textContent = text; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 5000); }
+function toast(text) { const t = $("#toast"); t.textContent = text; t.hidden = false; t.hidePopover(); t.showPopover(); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 5000); }
 const guard = fn => async (...a) => { try { return await fn(...a); } catch (e) { toast(e.message); } };
 
 /* ---------- filtering ---------- */
@@ -193,22 +193,46 @@ function drawMap() {
 
 /* ---------- book page ---------- */
 function field(name, k, v) { return v ? `<dt>${name}</dt><dd>${k ? `<button class="link" data-go="${k}" data-v="${esc(v)}">${esc(v)}</button>` : esc(v)}</dd>` : ""; }
+/* The details page walks through the books as they were listed when it was opened, even if an edit
+   takes the present book out of that list. */
+let strip = [], wanted = 0;
+function step(by) {
+  strip = strip.filter(id => byId.has(id) || id === wanted);
+  const at = strip.indexOf(wanted); if (at < 0 || strip.length < 2) return;
+  openBook(strip[(at + by + strip.length) % strip.length]);
+}
 const openBook = guard(async id => {
-  const b = await api("book/" + id), d = $("#book"), s = b.suggest;
+  const d = $("#book"); wanted = id;
+  if (!d.open) strip = state.view === "dupes" ? [...new Set(dupShown().flatMap(g => g.files.map(f => f.book)))] : shown.map(b => b.id);
+  const b = await api("book/" + id), s = b.suggest, arrow = document.activeElement?.dataset?.step, at = strip.indexOf(id);
+  if (wanted !== id) return;     // the user has already moved on to another book
   d.innerHTML = `<div class="sheet"><div class="head">${coverHTML(b)}<div><h2>${esc(b.title)}</h2>${b.subtitle ? `<p class="sub">${esc(b.subtitle)}</p>` : ""}
-    <span class="badge ${b.status}">${STATUS[b.status]}</span>
+    <span class="badge ${b.status}">${STATUS[b.status]}</span>${at >= 0 && strip.length > 1 ? `<span class="place">${(at + 1).toLocaleString("en")} of ${strip.length.toLocaleString("en")}</span>` : ""}
     <dl>${b.authors.length ? `<dt>Author</dt><dd>${b.authors.map(a => `<button class="link" data-go="authors" data-v="${esc(a)}">${esc(a)}</button>`).join(", ")}</dd>` : ""}
     ${field("Publisher", "publisher", b.publisher)}${field("Published", "", b.date || b.year)}${field("Edition", "", b.edition)}${field("ISBN", "", b.isbn)}
-    ${b.language ? `<dt>Language</dt><dd>${flag(b.language)}${esc(LANGS[b.language] || b.language)}</dd>` : ""}${field("Pages", "", b.pages)}${field("Subject", "", b.cats.join(", "))}${field("Source", "", b.source)}</dl>
-    <div class="tags">${b.tags.map(t => `<button class="chip" data-go="tags" data-v="${esc(t)}">#${esc(t)}</button>`).join("")}</div></div></div>
+    ${b.language ? `<dt>Language</dt><dd>${flag(b.language)}${esc(LANGS[b.language] || b.language)}</dd>` : ""}${field("Pages", "", b.pages)}${field("Source", "", b.source)}</dl>
+    ${filing(b, "cats", "Subjects", "subject")}${filing(b, "tags", "Tags", "tag")}</div></div>
     ${b.status === "title" ? '<p class="sub">Found by title and author: your file may be a different edition from the one described here.</p>' : ""}
     ${s ? `<div class="note">The ISBN in this file (${esc(s.isbn)}) belongs to “${esc(s.title)}”${s.authors.length ? " by " + esc(s.authors.join(", ")) : ""}. <button data-act="accept">Yes, that is this book</button></div>` : ""}
     ${b.error ? `<div class="note">This file could not be fully read: ${esc(b.error)}</div>` : ""}
     ${b.description ? `<h3>Description</h3><div>${esc(b.description)}</div>` : ""}
     <h3>${b.files.length > 1 ? b.files.length + " files" : "File"}</h3>${b.files.map((f, i) => `<div class="file"><code>${esc(f.path)}</code><small>${(f.size / 1048576).toFixed(1)} MB</small><button data-act="open" data-i="${i}">Open</button><button data-act="reveal" data-i="${i}">Show in folder</button>${FOLDERS.has(f.ext) ? "" : `<button data-act="delete" data-i="${i}" aria-label="Delete ${esc(f.path)}">Delete…</button>`}</div>`).join("")}
-    <div class="row"><button data-act="find">Find the right book…</button><button data-act="edit">Edit details…</button>${b.cover ? `<a class="button" href="/api/book/${id}/cover.jpg" download>Save cover</a>` : ""}<button data-act="map">Mindmap of its main tag</button><button class="primary push" data-act="close">Close</button></div></div>`;
+    <div class="row"><button data-act="find">Find the right book…</button><button data-act="edit">Edit details…</button>${b.cover ? `<a class="button" href="/api/book/${id}/cover.jpg" download>Save cover</a>` : ""}<button data-act="map">Mindmap of its main tag</button><button class="primary push" data-act="close">Close</button></div></div>${at >= 0 && strip.length > 1 ? '<button class="step" data-step="-1" aria-label="Previous book" title="Previous book (left arrow key)">‹</button><button class="step" data-step="1" aria-label="Next book" title="Next book (right arrow key)">›</button>' : ""}`;
+  const refile = async (k, list, text) => {
+    await api(`book/${id}/edit`, {[k]: list}); await load(); await openBook(id);
+    $(`[data-add="${k}"] input`, d).focus({preventScroll: true}); toast(text);
+  };
+  d.onsubmit = guard(async e => {
+    e.preventDefault(); const k = e.target.dataset.add, i = $("input", e.target), have = new Set(b[k].map(fold));
+    const add = filingNames(k, i.value).filter(x => !have.has(fold(x)));
+    if (!add.length) { if (i.value.trim()) toast("This book already has it."); i.value = ""; return; }
+    await refile(k, [...b[k], ...add], `Added: ${add.join(", ")}`);
+  });
   d.onclick = guard(async e => {
     if (e.target === d) return d.close();
+    if (e.target.dataset.step) return step(+e.target.dataset.step);
+    const drop = e.target.closest("[data-drop]")?.dataset;
+    if (drop) return refile(drop.drop, b[drop.drop].filter(x => x !== drop.v), `Removed: ${drop.v}`);
     const go = e.target.closest("[data-go]"), act = e.target.closest("[data-act]")?.dataset.act;
     if (go) { d.close(); clear(); state.f[go.dataset.go].add(go.dataset.v); state.open.add(go.dataset.go); if (state.view === "map" || state.view === "dupes") state.view = "grid"; return render(); }
     if (act === "close") d.close();
@@ -221,7 +245,27 @@ const openBook = guard(async id => {
   });
   if (!d.open) d.showModal();
   d.scrollTop = 0;
+  if (arrow) $(`[data-step="${arrow}"]`, d)?.focus();
 });
+document.addEventListener("keydown", e => {
+  if (!$("#book").open || $("#dialog").open || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
+  const by = {ArrowLeft: -1, ArrowRight: 1}[e.key]; if (by) { e.preventDefault(); step(by); }
+});
+/* Subjects or tags of a book: click one to see its books, × to remove it, or type to add. */
+function filing(b, k, title, one) {
+  const all = new Set(books.flatMap(x => x[k])); b[k].forEach(v => all.delete(v));
+  return `<div class="filing"><strong>${title}</strong>${b[k].map(v => `<span class="chip"><button data-go="${k}" data-v="${esc(v)}">${k === "tags" ? "#" : ""}${esc(v)}</button>${k === "cats" && b[k].length === 1 ? "" : `<button data-drop="${k}" data-v="${esc(v)}" aria-label="Remove ${esc(v)}" title="Remove">×</button>`}</span>`).join("")}
+    <form data-add="${k}"><input list="all_${k}" placeholder="Add a ${one}" aria-label="Add a ${one}" autocomplete="off" maxlength="80"><button>Add</button><datalist id="all_${k}">${[...all].sort((x, y) => x.localeCompare(y)).map(v => `<option value="${esc(v)}">`).join("")}</datalist></form></div>`;
+}
+/* "Level design; Boss fights" -> tidy names, reusing the spelling already in the library. */
+function filingNames(k, text) {
+  const known = new Map(books.flatMap(b => b[k]).map(v => [fold(v), v])), out = new Map();
+  for (let v of text.split(";")) {
+    v = v.replace(/\s+/g, " ").trim(); if (k === "tags") v = v.replace(/^#\s*/, "").toLowerCase();
+    if (v && !out.has(fold(v))) out.set(fold(v), known.get(fold(v)) || (k === "cats" ? v[0].toUpperCase() + v.slice(1) : v));
+  }
+  return [...out.values()];
+}
 const FOLDERS = new Set([".images", ".audio"]);   // whole folders are never deleted from here
 function deleteFile(b, f) {
   const d = $("#dialog"), last = b.files.length === 1;
@@ -258,12 +302,13 @@ function findBook(b) {
   d.showModal();
 }
 function editBook(b) {
-  const d = $("#dialog"), rows = [["title", "Title"], ["subtitle", "Subtitle"], ["authors", "Authors", "Separate with ;"], ["publisher", "Publisher"], ["date", "Published"], ["edition", "Edition"], ["isbn", "ISBN"], ["language", "Language", "Two letters: en, fr…"], ["tags", "Tags", "Separate with ;"]];
+  const d = $("#dialog"), rows = [["title", "Title"], ["subtitle", "Subtitle"], ["authors", "Authors", "Separate with ;"], ["publisher", "Publisher"], ["date", "Published"], ["edition", "Edition"], ["isbn", "ISBN"], ["language", "Language", "Two letters: en, fr…"], ["cats", "Subjects", "Separate with ;"], ["tags", "Tags", "Separate with ;"]];
   d.innerHTML = `<div class="sheet"><h2>Edit details</h2><form><div class="form">${rows.map(([k, n, h]) => `<label for="e_${k}">${n}</label><input id="e_${k}" name="${k}" value="${esc(Array.isArray(b[k]) ? b[k].join("; ") : b[k])}">${h ? `<p>${h}</p>` : ""}`).join("")}<label for="e_d">Description</label><textarea id="e_d" name="description">${esc(b.description)}</textarea></div>
     <div class="row"><span class="sub">Your changes are kept when the library is scanned again.</span><button type="button" class="push" data-x>Cancel</button><button class="primary">Save</button></div></form></div>`;
   $("form", d).onsubmit = guard(async e => {
     e.preventDefault(); const v = Object.fromEntries(new FormData(e.target));
-    for (const k of ["authors", "tags"]) v[k] = [...new Set(v[k].split(";").map(x => x.trim()).filter(Boolean).map(x => k === "tags" ? x.replace(/^#/, "").toLowerCase() : x))];
+    v.authors = [...new Set(v.authors.split(";").map(x => x.trim()).filter(Boolean))];
+    for (const k of ["cats", "tags"]) v[k] = filingNames(k, v[k]);
     v.description = v.description.replace(/\r\n/g, "\n");
     if (v.date !== b.date) v.year = +(v.date.match(/\d{4}/)?.[0]) || null;
     await api(`book/${b.id}/edit`, v); d.close(); await load(); openBook(b.id);
