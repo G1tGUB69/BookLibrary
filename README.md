@@ -117,11 +117,14 @@ in **Menu > Settings**. Your book files are neither included in the ZIP nor chan
 
 You need Windows and [Python](https://www.python.org/) 3.10 or newer.
 
+Double-click **Book Library.bat**. The first time, it offers to install the two packages it needs (PyMuPDF and Pillow);
+click **Yes**. To install them yourself instead, run this in the app's folder:
+
 ```powershell
-py -m pip install --user -r requirements.txt
+py -m pip install -r requirements.txt
 ```
 
-Then double-click **Book Library.bat**. To close the app, use **Menu > Quit Book Library**.
+To close the app, use **Menu > Quit Book Library**.
 
 The folders to read are set in **Menu > Settings**, one per line (default: `\\gub_nas\2_BOOKS`). The first scan of a
 large library on a network drive takes a while, because every book is opened and online catalogues are asked politely.

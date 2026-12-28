@@ -2,6 +2,7 @@
 import json
 import multiprocessing
 import os
+import subprocess
 import sys
 import urllib.request
 import webbrowser
@@ -18,9 +19,33 @@ def running(url):
         return False
 
 
-def message(text):
+def message(text, style=0x10):
     import ctypes
-    ctypes.windll.user32.MessageBoxW(0, text, "Book Library", 0x10)
+    return ctypes.windll.user32.MessageBoxW(0, text, "Book Library", style)
+
+
+def missing_packages():
+    try:
+        import PIL, pymupdf  # noqa: F401
+    except ImportError as e:
+        return str(e)
+    return ""
+
+
+def install_packages():
+    """Offer to install what requirements.txt lists, in a visible window. True when it worked."""
+    if message("Book Library needs two free Python packages, PyMuPDF and Pillow, to read books and covers.\n\n"
+               "Download and install them now? It takes about a minute.", 0x24) != 6:     # question, Yes = 6
+        return False
+    python = os.path.join(os.path.dirname(sys.executable), "python.exe")
+    done = subprocess.run([python, "-m", "pip", "install", "--disable-pip-version-check", "--no-warn-script-location",
+                           "-r", os.path.join(HERE, "requirements.txt")], creationflags=subprocess.CREATE_NEW_CONSOLE)
+    # Check in a new Python: this one does not see a package folder created since it started.
+    if done.returncode == 0 and subprocess.run([python, "-c", "import PIL, pymupdf"], creationflags=subprocess.CREATE_NO_WINDOW).returncode == 0:
+        return True
+    message("The packages could not be installed. Check your internet connection, or run this in a terminal to see why:\n\n"
+            f'"{python}" -m pip install -r "{os.path.join(HERE, "requirements.txt")}"')
+    return False
 
 
 def main():
@@ -28,10 +53,10 @@ def main():
     if running(url):
         webbrowser.open(url)
         return
-    try:
-        import PIL, pymupdf  # noqa: F401
-    except ImportError:
-        return message("Two Python packages are missing. In a terminal, run:\n\npy -m pip install --user pymupdf pillow")
+    if missing_packages():
+        if install_packages():
+            subprocess.Popen([sys.executable, *sys.argv])     # start again, now with the packages
+        return
     from blib.library import Library
     from blib.server import serve
     lib = Library(os.environ.get("BOOKLIBRARY_DATA") or os.path.join(HERE, "data"))
