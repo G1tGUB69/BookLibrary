@@ -54,6 +54,9 @@ and the same book in other formats.
 
 - Nothing is ticked for you. **Tick identical copies in** ticks a whole folder's copies when the same file
   also exists in another folder.
+- **Format** shows only the books that have a PDF, EPUB, MOBI and so on. **Tick by format** ticks the files for you:
+  *Keep EPUB* ticks the other formats of every listed book that has an EPUB, and *Remove MOBI* ticks the MOBI files of
+  books that also exist in another format. Only the books currently listed are affected, and possible different editions are skipped.
 - One copy of each book always stays, and the exact list of files is shown before anything is deleted.
 - An "identical" copy is recognised by its name and size; samples of its contents are compared with the copy
   you keep just before deleting. If they differ, the file is left alone.

@@ -1,6 +1,6 @@
 "use strict";
 /* Duplicates: nothing is ticked in advance, and one copy of each book always stays. */
-const dup = {groups: [], ticked: new Set(), kind: "all", q: "", max: 100};
+const dup = {groups: [], ticked: new Set(), kind: "all", ext: "", q: "", max: 100};
 const KINDS = {same: "Identical copies", versions: "Same book, different files", editions: "May be different editions", formats: "Same book in other formats"};
 const mb = n => n >= 1073741824 ? (n / 1073741824).toFixed(1) + " GB" : n >= 104858 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB";
 const relOf = f => f.path.slice(f.root.length).replace(/^[\\/]+/, "");
@@ -15,7 +15,18 @@ async function showDuplicates() {
 }
 function dupShown() {
   const q = fold(dup.q);
-  return dup.groups.filter(g => (dup.kind === "all" || g.kind === dup.kind) && (!q || fold(g.title + " " + g.authors.join(" ") + " " + g.files.map(f => f.path).join(" ")).includes(q)));
+  return dup.groups.filter(g => (!dup.ext || g.files.some(f => f.ext === dup.ext)) && (dup.kind === "all" || g.kind === dup.kind) && (!q || fold(g.title + " " + g.authors.join(" ") + " " + g.files.map(f => f.path).join(" ")).includes(q)));
+}
+/* Files to tick for "keep only EPUB" or "remove MOBI". Possible different editions are left to the user,
+   and a file is only ticked when an unticked file in another format stays. */
+function dupByFormat(groups, mode, ext, ticked) {
+  const out = [];
+  for (const g of groups) {
+    if (g.kind === "editions") continue;
+    const go = f => mode === "keep" ? f.ext !== ext : f.ext === ext;
+    if (g.files.some(f => !go(f) && !ticked.has(f.path))) out.push(...g.files.filter(f => go(f) && !ticked.has(f.path)).map(f => f.path));
+  }
+  return out;
 }
 function dupList() {
   const list = dupShown();
@@ -33,13 +44,26 @@ function dupTotals() {
 function drawDuplicates() {
   const folders = new Map();
   for (const g of dup.groups) for (const f of g.files) if (g.files.some(x => x.same === f.same && topOf(x) !== topOf(f))) folders.set(topOf(f), (folders.get(topOf(f)) || 0) + 1);
+  const formats = new Map();
+  for (const g of dup.groups) for (const x of new Set(g.files.map(f => f.ext))) formats.set(x, (formats.get(x) || 0) + 1);
+  const exts = [...formats].sort((a, b) => b[1] - a[1]), up = x => x.slice(1).toUpperCase();
+  if (!formats.has(dup.ext)) dup.ext = "";
   $("#count").textContent = `${dup.groups.length} books with several files`;
   $("#view").innerHTML = `<div class="duptools"><label>Show <select id="dupkind"><option value="all">All (${dup.groups.length})</option>${Object.entries(KINDS).map(([k, n]) => `<option value="${k}">${n} (${dup.groups.filter(g => g.kind === k).length})</option>`).join("")}</select></label>
+    <label>Format <select id="dupext"><option value="">Any</option>${exts.map(([x, n]) => `<option value="${esc(x)}">${esc(up(x))} (${n})</option>`).join("")}</select></label>
     <input id="dupq" type="search" placeholder="Find a title or folder" aria-label="Find a duplicate" value="${esc(dup.q)}">
     ${folders.size ? `<label>Tick identical copies in <select id="dupfolder"><option value="">choose a folder…</option>${[...folders].sort((a, b) => b[1] - a[1]).map(([f, n]) => `<option value="${esc(f)}">${esc(f)} (${n})</option>`).join("")}</select></label>` : ""}
+    ${exts.length > 1 ? `<label>Tick by format <select id="dupformat"><option value="">choose…</option><optgroup label="Keep only this format, tick the others">${exts.map(([x]) => `<option value="keep ${esc(x)}">Keep ${esc(up(x))}</option>`).join("")}</optgroup><optgroup label="Tick this format when another one stays">${exts.map(([x]) => `<option value="drop ${esc(x)}">Remove ${esc(up(x))}</option>`).join("")}</optgroup></select></label>` : ""}
     <button id="dupnone" hidden>Untick all</button><button id="dupdel" class="primary push" disabled></button></div><div id="duplist"></div>`;
   $("#dupkind").value = dup.kind;
   $("#dupkind").onchange = e => { dup.kind = e.target.value; dup.max = 100; dupList(); };
+  $("#dupext").value = dup.ext;
+  $("#dupext").onchange = e => { dup.ext = e.target.value; dup.max = 100; dupList(); };
+  if (exts.length > 1) $("#dupformat").onchange = e => {
+    const [mode, ext] = e.target.value.split(" "), add = dupByFormat(dupShown(), mode, ext, dup.ticked);
+    add.forEach(p => dup.ticked.add(p));
+    e.target.value = ""; dupList(); toast(`${add.length} ${add.length === 1 ? "file" : "files"} ticked. Nothing is deleted yet.`);
+  };
   $("#dupq").oninput = e => { dup.q = e.target.value; dup.max = 100; dupList(); };
   $("#dupnone").onclick = () => { dup.ticked.clear(); dupList(); };
   $("#dupdel").onclick = confirmDelete;
