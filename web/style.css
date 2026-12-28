@@ -41,8 +41,10 @@ aside input[type=search],aside input[type=number]{width:100%;padding:4px 8px;bac
 #view.map{padding:0;overflow:hidden}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--card,150px),1fr));gap:20px 16px}
 .small .grid{gap:8px}.small .card strong,.small .card .by{display:none}.small .cover.none{padding:4px;font-size:9px;line-height:1.2}
+.letter button{border:0;background:none;padding:0 6px 0 0;width:100%;text-align:left}.letter .arrow{display:inline-block;width:20px;font-size:18px;line-height:1;text-align:center;color:var(--dim)}.letter [aria-expanded=false] .arrow{transform:rotate(-90deg)}
 .letter strong{font-size:20px;color:var(--accent)}.letter small{color:var(--dim);margin-left:4px}
-.grid .letter{grid-column:1/-1;border-bottom:1px solid var(--line);padding-bottom:4px}.grid .letter:not(:first-child){margin-top:10px}
+.grid .letter{grid-column:1/-1;border-bottom:1px solid var(--line);padding-bottom:4px}.grid .letter:not(:first-child){margin-top:10px}.grid .letter+.letter{margin-top:-12px}.small .grid .letter+.letter{margin-top:0}
+.grid{align-items:start}tr.letter+tr.letter td{padding-top:8px}
 tbody tr.letter{cursor:default}tbody tr.letter:hover{background:none}tr.letter td{padding-top:18px}
 .card{border:0;background:none;padding:0;text-align:left;display:block;border-radius:6px;content-visibility:auto;contain-intrinsic-size:var(--card,150px) calc(var(--card,150px)*1.5 + 60px)}
 .cover{aspect-ratio:2/3;width:100%;border-radius:4px;overflow:hidden;background:var(--soft);box-shadow:var(--shade);display:flex;align-items:flex-end;justify-content:center;position:relative}

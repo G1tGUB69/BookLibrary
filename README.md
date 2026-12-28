@@ -48,9 +48,13 @@ The filters stay on when you switch to covers or the mindmap; click a filter's â
 
 ### Sort and letters
 
+![Books by first letter, some folded](docs/screenshots/letters.jpg)
+
 **Sort** orders the covers and the list by title, author, publisher, date, size or date added. By title, author or publisher,
 the books are separated by first letter: `#`, `A`, `B`, `C`â€¦ with the number of books in each. `#` is for names starting
 with a digit or a symbol. Authors go by surname, and titles skip a leading "The", "A", "Le", "La" and so on.
+
+Click a letter to fold or unfold it. **Fold all** leaves only the letters: open the one you want.
 
 ### Search by tags
 

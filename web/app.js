@@ -98,6 +98,8 @@ function letterOf(b) {
   const x = LETTERS[state.sort](b).trim();
   return !x ? (state.sort === "publisher" ? "No publisher" : state.sort === "author" ? "No author" : "#") : /^[a-z]/.test(x) ? x[0].toUpperCase() : "#";
 }
+/* Folded letters, kept apart for each sort order until the page is closed. */
+const folded = new Set(), foldKey = l => state.sort + " " + l;
 const rank = l => l === "#" ? 0 : l.length === 1 ? 1 : 2;
 const byLetter = (a, b) => { const x = letterOf(a), y = letterOf(b); return rank(x) - rank(y) || x.localeCompare(y); };
 const SORTS = {
@@ -110,7 +112,7 @@ function render() {
   $("#count").textContent = `${shown.length.toLocaleString("en")} ${shown.length === 1 ? "book" : "books"}`;
   document.querySelectorAll("[data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === state.view));
   $(".sort").hidden = state.view === "map" || state.view === "dupes";
-  $(".size").hidden = state.view !== "grid";
+  $(".size").hidden = state.view !== "grid"; $("#foldall").hidden = true;
   $("#filters").hidden = state.view === "dupes";
   if (state.view === "dupes") { $("#chips").innerHTML = ""; $("#count").textContent = "Duplicates"; $("#view").classList.remove("map"); mind = null; return showDuplicates(); }
   renderFilters(); renderChips(); renderView();
@@ -156,6 +158,10 @@ function renderView() {
   if (!shown.length && !(books.length && state.view === "list")) { v.innerHTML = `<p class="empty">${books.length ? "No book matches these filters." : "No books yet. Press Scan to read your folders."}</p>`; return; }
   limit = 0; v.scrollTop = 0; letter = ""; letterCount = {};
   if (LETTERS[state.sort]) for (const b of shown) { const l = letterOf(b); letterCount[l] = (letterCount[l] || 0) + 1; }
+  const seen = new Set();
+  listed = !LETTERS[state.sort] ? shown : shown.filter(b => { const l = letterOf(b), first = !seen.has(l); seen.add(l); return first || !folded.has(foldKey(l)); });
+  const all = Object.keys(letterCount), some = all.some(l => !folded.has(foldKey(l)));
+  $("#foldall").hidden = !all.length; $("#foldall").textContent = some ? "Fold all" : "Unfold all";
   if (state.view === "grid") v.innerHTML = '<div class="grid"></div>';
   else {
     // The table is rebuilt on every change: put the cursor back in the filter being typed in.
@@ -171,22 +177,36 @@ function renderView() {
   fill();
 }
 /* Small covers or a tall window need more than one batch before there is anything to scroll. */
-function fill() { const v = $("#view"); do more(); while (limit < shown.length && v.scrollHeight < v.clientHeight * 2); }
-let letter = "", letterCount = {};
+function fill() { const v = $("#view"); do more(); while (limit < listed.length && v.scrollHeight < v.clientHeight * 2); }
+let letter = "", letterCount = {}, listed = [];   // listed: the shown books, with only the first one of a folded letter
 function more() {
-  if (limit >= shown.length || state.view === "map" || state.view === "dupes") return;
-  const part = shown.slice(limit, limit += 150);
+  if (limit >= listed.length || state.view === "map" || state.view === "dupes") return;
+  const part = listed.slice(limit, limit += 150);
+  const hidden = b => !!LETTERS[state.sort] && folded.has(foldKey(letterOf(b)));
   const heading = b => {
     if (!LETTERS[state.sort] || letterOf(b) === letter) return "";
     letter = letterOf(b);
-    const text = `<strong>${letter}</strong> <small>${letterCount[letter]}</small>`;
+    const text = `<button data-fold="${letter}" aria-expanded="${!folded.has(foldKey(letter))}" title="Fold or unfold"><span class="arrow">▾</span><strong>${letter}</strong> <small>${letterCount[letter]}</small></button>`;
     return state.view === "grid" ? `<div class="letter" role="heading" aria-level="2">${text}</div>` : `<tr class="letter"><td colspan="${COLUMNS.length}">${text}</tr>`;
   };
   const html = state.view === "grid"
-    ? part.map(b => `${heading(b)}<button class="card" data-id="${b.id}" title="${esc([b.title, b.authors[0]].filter(Boolean).join(" – "))}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${flag(b.language, true)}${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`).join("")
-    : part.map(b => `${heading(b)}<tr data-id="${b.id}"><td><button>${flag(b.language, true)}${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td>${esc(formatsOf(b).join(", "))}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`).join("");
+    ? part.map(b => heading(b) + (hidden(b) ? "" : `<button class="card" data-id="${b.id}" title="${esc([b.title, b.authors[0]].filter(Boolean).join(" – "))}">${coverHTML(b)}<strong>${esc(b.title)}</strong><span class="by">${flag(b.language, true)}${esc([b.authors[0] && b.authors[0] + (b.authors.length > 1 ? " et al." : ""), b.year].filter(Boolean).join(", ") || "\u00a0")}</span></button>`)).join("")
+    : part.map(b => heading(b) + (hidden(b) ? "" : `<tr data-id="${b.id}"><td><button>${flag(b.language, true)}${esc(b.title)}</button><td>${esc(b.authors.join(", "))}<td>${esc(b.publisher)}<td>${b.year || ""}<td>${esc(b.edition)}<td>${esc(b.isbn)}<td>${esc(formatsOf(b).join(", "))}<td><span class="badge ${b.status}">${STATUS[b.status]}</span></tr>`)).join("");
   $("#view .grid, #view tbody").insertAdjacentHTML("beforeend", html);
 }
+function toggleLetter(l) {
+  // Fold or unfold, keeping the heading where it was under the pointer.
+  const v = $("#view"), find = () => $(`#view [data-fold="${l}"]`), y = find().getBoundingClientRect().top, k = foldKey(l), had = limit;
+  folded.has(k) ? folded.delete(k) : folded.add(k);
+  renderView();
+  while (limit < listed.length && (!find() || limit < had)) more();
+  v.scrollTop += find().getBoundingClientRect().top - y; find().focus({preventScroll: true});
+}
+$("#foldall").onclick = () => {
+  const all = Object.keys(letterCount), fold = all.some(l => !folded.has(foldKey(l)));
+  for (const l of all) fold ? folded.add(foldKey(l)) : folded.delete(foldKey(l));
+  renderView();
+};
 $("#view").addEventListener("scroll", e => { const v = e.target; if (v.scrollTop + v.clientHeight * 2 > v.scrollHeight) more(); });
 
 /* ---------- mindmap ---------- */
@@ -412,6 +432,7 @@ F.addEventListener("change", e => {
 F.addEventListener("input", e => { const k = e.target.dataset.find; if (k) { state.find[k] = e.target.value; renderFilters(); } });
 $("#chips").onclick = e => { const c = e.target.dataset; if (!c.chip) return; if (c.chip === "all") clear(); else if (c.chip === "only") only = null; else if (c.chip === "years") state.from = state.to = ""; else if (c.chip === "col") delete state.col[c.v]; else state.f[c.chip].delete(c.v); render(); };
 $("#view").addEventListener("click", e => {
+  const l = e.target.closest("[data-fold]"); if (l) return toggleLetter(l.dataset.fold);
   const c = e.target.closest("[data-id]"); if (c) return openBook(+c.dataset.id);
   const m = e.target.dataset?.m; if (m) ({in: () => mind.zoom(1.3), out: () => mind.zoom(1 / 1.3), fit: () => mind.fit(), svg: () => mind.exportSVG()})[m]();
 });
@@ -502,7 +523,7 @@ async function load() {
   byId = new Map(books.map(b => [b.id, b]));
   const v = $("#view"), top = v.scrollTop, had = limit; 
   if (state.view === "dupes" || state.view === "map" && mind) return;               // do not rearrange a map being read
-  render(); while (limit < had && limit < shown.length) more(); v.scrollTop = top;
+  render(); while (limit < had && limit < listed.length) more(); v.scrollTop = top;
 }
 let busy = false, quitting = false, last = 0, lastMsg = "", pollTimer;
 async function poll() {
