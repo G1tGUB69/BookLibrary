@@ -33,6 +33,8 @@ const FACETS = [
 /* Columns of the list view: key, heading, width in %, text to filter on. */
 const COLUMNS = [["title", "Title", 23, b => b.title + " " + b.subtitle], ["author", "Author", 14, b => b.authors.join(" ")], ["publisher", "Publisher", 13, b => b.publisher],
   ["year", "Year", 10, b => b.year || ""], ["edition", "Edition", 10, b => b.edition], ["isbn", "ISBN", 12, b => b.isbn], ["format", "Format", 9, b => formatsOf(b).join(", ")], ["status", "Status", 12, b => STATUS[b.status]]];
+/* Columns with a drop-down list, and the values a book has in it. */
+const LISTS = {author: b => b.authors, publisher: b => b.publisher ? [b.publisher] : [], year: b => b.year ? [String(b.year)] : [], edition: b => b.edition ? [editionName(b.edition)] : []};
 function formatsOf(b) { return b.ext.map(x => x.replace(/^\./, "").toUpperCase()); }
 /* "2010", "201" (the 2010s), "2005-2010", "2005-" or "-1990" */
 function yearMatches(year, text) {
@@ -40,9 +42,10 @@ function yearMatches(year, text) {
   if (m && (m[1] || m[2])) return !!year && year >= +(m[1] || 0) && year <= +(m[2] || 9999);
   return String(year || "").startsWith(text.replace(/\s*[-–].*$/, ""));
 }
-function columnTest() {
-  const tests = COLUMNS.filter(([k]) => state.col[k]?.trim()).map(([k, , , get]) => {
+function columnTest(skip) {
+  const tests = COLUMNS.filter(([k]) => k !== skip && state.col[k]?.trim()).map(([k, , , get]) => {
     const t = fold(state.col[k]).trim();
+    if (state.picked[k]) return b => LISTS[k](b).some(x => fold(x).trim() === t);   // chosen in the list: exactly this one
     if (k === "year") return b => yearMatches(b.year, t);
     if (k === "status") return b => fold(get(b)) === t;
     if (k === "format") return b => formatsOf(b).some(x => fold(x) === t);
@@ -52,7 +55,7 @@ function columnTest() {
   return b => tests.every(f => f(b));
 }
 let books = [], byId = new Map(), rev = 0, shown = [], limit = 0, mind = null, only = null;
-const state = {view: "grid", sort: "title", q: "", from: "", to: "", any: false, f: Object.fromEntries(FACETS.map(([k]) => [k, new Set()])), find: {}, col: {}, open: new Set(["cats", "tags"]), by: "cats", centre: ""};
+const state = {view: "grid", sort: "title", q: "", from: "", to: "", any: false, f: Object.fromEntries(FACETS.map(([k]) => [k, new Set()])), find: {}, col: {}, picked: {}, open: new Set(["cats", "tags"]), by: "cats", centre: ""};
 
 async function api(path, body) {
   const r = await fetch("/api/" + path, body === undefined ? {} : {method: "POST", headers: {"X-Book-Library": "1", "Content-Type": "application/json"}, body: JSON.stringify(body)});
@@ -72,8 +75,8 @@ function parseQuery(q) {
   rest.replace(/"([^"]+)"|(\S+)/g, (_, a, b) => { words.push(fold(a || b)); });
   return {tags, words};
 }
-function matcher(skip) {
-  const {tags, words} = parseQuery(state.q), from = +state.from || 0, to = +state.to || 9999, column = columnTest();
+function matcher(skip, skipColumn) {
+  const {tags, words} = parseQuery(state.q), from = +state.from || 0, to = +state.to || 9999, column = columnTest(skipColumn);
   return b => {
     if (only && !only.ids.has(b.id) || !column(b)) return false;
     if (words.some(w => !b._t.includes(w))) return false;
@@ -136,6 +139,7 @@ function renderChips() {
 function coverHTML(b) { return b.cover ? `<div class="cover"><img loading="lazy" alt="" src="/cover/${b.id}?v=${b.cover}"></div>` : `<div class="cover none">${esc(b.title.slice(0, 90))}</div>`; }
 function renderView() {
   const v = $("#view");
+  if (state.view !== "list") closeList();
   v.className = state.view === "map" ? "map" : "";
   if (state.view === "map") return renderMap();
   mind = null;
@@ -149,8 +153,9 @@ function renderView() {
     const choices = {status: Object.values(STATUS), format: Object.keys(count).sort((a, b) => count[b] - count[a])};
     v.innerHTML = `<table><thead><tr>${COLUMNS.map(([k, name, w]) => `<th style="width:${w}%">${name}${choices[k]
       ? `<select data-col="${k}" aria-label="Filter by ${name.toLowerCase()}"><option value="">All</option>${choices[k].map(s => `<option ${state.col[k] === s ? "selected" : ""}>${s}</option>`).join("")}</select>`
-      : `<input type="search" data-col="${k}" value="${esc(state.col[k] || "")}" placeholder="Filter" ${k === "year" ? 'title="2010, 2005-2010, 2005- or -1990"' : ""} autocomplete="off" spellcheck="false" aria-label="Filter by ${name === "ISBN" ? name : name.toLowerCase()}">`}</th>`).join("")}</tr></thead><tbody></tbody></table>${shown.length ? "" : '<p class="empty">No book matches these filters.</p>'}`;
+      : `<input type="search" data-col="${k}" value="${esc(state.col[k] || "")}" placeholder="Filter" ${LISTS[k] ? `class="combo" role="combobox" aria-controls="collist" aria-expanded="${listOf === k}"` : ""} ${k === "year" ? 'title="2010, 2005-2010, 2005- or -1990"' : ""} autocomplete="off" spellcheck="false" aria-label="Filter by ${name === "ISBN" ? name : name.toLowerCase()}">`}</th>`).join("")}</tr></thead><tbody></tbody></table>${shown.length ? "" : '<p class="empty">No book matches these filters.</p>'}`;
     if (at) { const i = $(`#view [data-col="${at}"]`); i.focus({preventScroll: true}); if (caret != null) i.setSelectionRange(caret, caret); }
+    placeList();
   }
   more();
 }
@@ -335,10 +340,65 @@ $("#view").addEventListener("click", e => {
   const c = e.target.closest("[data-id]"); if (c) return openBook(+c.dataset.id);
   const m = e.target.dataset?.m; if (m) ({in: () => mind.zoom(1.3), out: () => mind.zoom(1 / 1.3), fit: () => mind.fit(), svg: () => mind.exportSVG()})[m]();
 });
+/* ---------- drop-down lists of the column filters ---------- */
+const colList = $("#collist"); let listOf = null, listAt = -1;
+const colInput = () => $(`#view [data-col="${listOf}"]`);
+function openList(k, typed) {
+  // Offer only what the other filters leave, with the number of books.
+  const n = new Map(), names = new Map(), t = fold(typed ? state.col[k] : "").trim(), now = state.picked[k] ? fold(state.col[k]).trim() : null;
+  // "New Riders" and "new riders" are one choice, under the spelling used most.
+  for (const b of books.filter(matcher(null, k))) {
+    const mine = new Map(LISTS[k](b).map(x => [fold(x).trim(), x]));
+    for (const [f, x] of mine) { n.set(f, (n.get(f) || 0) + 1); const s = names.get(f) || names.set(f, new Map()).get(f); s.set(x, (s.get(x) || 0) + 1); }
+  }
+  let list = [...n].map(([f, c]) => [[...names.get(f)].sort((a, b) => b[1] - a[1])[0][0], c]).filter(([x]) => !t || (k === "year" ? yearMatches(+x, t) : t.split(/\s+/).every(w => fold(x).includes(w))));
+  list.sort((a, b) => k === "year" ? b[0] - a[0] : a[0].localeCompare(b[0], undefined, {numeric: true, sensitivity: "base"}));
+  if (listOf && listOf !== k) closeList();
+  listOf = k; listAt = -1;
+  colList.innerHTML = (state.col[k] ? '<li role="option" data-all>All</li>' : "") + list.map(([x, c]) => `<li role="option" data-v="${esc(x)}" ${fold(x).trim() === now ? 'class="now"' : ""}><span>${esc(x)}</span><small>${c}</small></li>`).join("") || '<li class="nothing">Nothing to choose</li>';
+  [...colList.children].forEach((li, i) => li.id = "collist" + i);
+  colList.hidden = false; colList.scrollTop = 0; colInput()?.setAttribute("aria-expanded", true); placeList();
+  colList.querySelector(".now")?.scrollIntoView({block: "nearest"});
+}
+function closeList() {
+  if (!listOf) return;
+  const i = colInput(); i?.setAttribute("aria-expanded", false); i?.removeAttribute("aria-activedescendant");
+  listOf = null; colList.hidden = true;
+}
+function placeList() {
+  const i = listOf && colInput(); if (!i) return closeList();
+  const r = i.getBoundingClientRect(), w = Math.max(r.width, listOf === "year" ? 120 : listOf === "edition" ? 170 : 280);
+  Object.assign(colList.style, {width: w + "px", left: Math.max(8, Math.min(r.left, innerWidth - w - 8)) + "px", top: r.bottom + 4 + "px", maxHeight: Math.max(120, innerHeight - r.bottom - 20) + "px"});
+}
+function chooseFrom(li) {
+  if (!li || li.className === "nothing") return;
+  const k = listOf, all = "all" in li.dataset;
+  state.col[k] = all ? "" : li.dataset.v; state.picked[k] = !all;
+  clearTimeout(colTimer); closeList(); render();
+}
+colList.onmousedown = e => e.preventDefault();   // keep the cursor in the filter
+colList.onclick = e => chooseFrom(e.target.closest("li"));
+document.addEventListener("mousedown", e => { if (listOf && !colList.contains(e.target) && e.target !== colInput()) closeList(); });
+document.addEventListener("focusin", e => { if (listOf && e.target.dataset?.col !== listOf) closeList(); });
+addEventListener("resize", closeList);
+$("#view").addEventListener("scroll", () => listOf && placeList());
+$("#view").addEventListener("click", e => { const k = e.target.dataset?.col; if (LISTS[k] && listOf !== k) openList(k, !state.picked[k]); });
+$("#view").addEventListener("keydown", e => {
+  const k = e.target.dataset?.col; if (!LISTS[k]) return;
+  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+    e.preventDefault();
+    if (listOf !== k) return openList(k, !state.picked[k]);
+    const li = colList.children; li[listAt]?.removeAttribute("aria-selected");
+    listAt = Math.max(0, Math.min(li.length - 1, listAt + (e.key === "ArrowDown" ? 1 : -1)));
+    li[listAt].setAttribute("aria-selected", true); li[listAt].scrollIntoView({block: "nearest"}); e.target.setAttribute("aria-activedescendant", li[listAt].id);
+  } else if (e.key === "Enter" && listOf) { listAt >= 0 ? chooseFrom(colList.children[listAt]) : closeList(); }
+  else if (e.key === "Escape" && listOf) { e.preventDefault(); closeList(); }
+});
 let colTimer;
 $("#view").addEventListener("input", e => {
   const k = e.target.dataset.col; if (!k) return;
-  state.col[k] = e.target.value;
+  state.col[k] = e.target.value; state.picked[k] = false;
+  if (LISTS[k]) openList(k, true);
   clearTimeout(colTimer); colTimer = setTimeout(render, e.target.tagName === "SELECT" ? 0 : 200);
 });
 $("#view").addEventListener("change", e => { if (e.target.id === "centre") { state.centre = e.target.value; drawMap(); } if (e.target.id === "by") { state.by = e.target.value; drawMap(); } });

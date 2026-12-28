@@ -51,6 +51,10 @@ table{border-collapse:collapse;width:100%}th{text-align:left;position:sticky;top
 th,td{padding:6px 10px 6px 0;border-bottom:1px solid var(--line);vertical-align:top}td{overflow-wrap:anywhere}th{white-space:nowrap}
 table{table-layout:fixed;min-width:940px}thead th{top:-4px;z-index:1;padding-top:8px}
 th input,th select{display:block;width:100%;margin-top:4px;padding:3px 6px;font-weight:400;font-size:13px;color:var(--text)}
+th input.combo{padding-right:20px;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23888' stroke-width='1.6'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 6px center;background-size:10px 6px}
+#collist{position:fixed;z-index:5;margin:0;padding:4px;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px #0004;overflow:auto;font-size:13px}
+#collist li{padding:5px 8px;border-radius:5px;cursor:pointer;display:flex;gap:8px;overflow-wrap:anywhere}#collist li small{color:var(--dim);margin-left:auto}
+#collist li[aria-selected=true],#collist li:hover{background:var(--soft)}#collist .now{font-weight:600}#collist .nothing{color:var(--dim);cursor:default}
 tbody tr{cursor:pointer}tbody tr:hover{background:var(--soft)}td button{border:0;background:none;padding:0;text-align:left;font-weight:600}
 .badge{display:inline-block;font-size:12px;border-radius:4px;padding:1px 7px;background:var(--soft);color:var(--accent);white-space:nowrap}.badge.check,.badge.none{background:var(--warnbg);color:var(--warn)}
 .flag{width:18px;height:12px;margin-right:6px;vertical-align:-1px;border-radius:2px;outline:1px solid light-dark(#0003,#fff4);outline-offset:-1px}

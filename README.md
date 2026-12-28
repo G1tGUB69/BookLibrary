@@ -30,10 +30,14 @@ publishers, editions, tags, mindmaps and a duplicate finder. It runs on your PC 
 
 ![List with column filters](docs/screenshots/list.jpg)
 
-Each column has its own filter box: title, author, publisher, year, edition, ISBN, format (PDF, EPUB, MOBI…) and status. They work together, ignore
-accents and capitals, and accept several words in any order. For the year, type `2010`, a range such as `2005-2010`,
-`2005-` (from 2005) or `-1990` (up to 1990). The filters stay on when you switch to covers or the mindmap; click a filter's
-✕ above the books to remove it.
+Each column has its own filter: title, author, publisher, year, edition, ISBN, format (PDF, EPUB, MOBI…) and status. They
+work together, ignore accents and capitals, and accept several words in any order. For the year, type `2010`, a range such
+as `2005-2010`, `2005-` (from 2005) or `-1990` (up to 1990).
+
+**Author**, **publisher**, **year** and **edition** also open a drop-down list, with the number of books for each choice.
+Click to choose one, or type to shorten the list. It only offers what your other filters leave.
+
+The filters stay on when you switch to covers or the mindmap; click a filter's ✕ above the books to remove it.
 
 ### Search by tags
 
